@@ -4018,7 +4018,12 @@
         showToastMessage('Ocurrió un error al guardar los cambios del kit.', 'danger');
     }
 }
-
+console.log('CLICK EN GUARDAR KIT', {
+    orderId: document.getElementById('editKitOrderId')?.value,
+    kitGroupId: document.getElementById('editKitGroupId')?.value,
+    compsLen: typeof getEditKitComponentsFromModal === 'function' ? getEditKitComponentsFromModal().length : 'NO_FN'
+});
+   
         const LOCAL_CANCELLED_KITS_KEY = 'catalogo_cancelled_kits_v1';
         let cancelledKitsHistory = [];
 
