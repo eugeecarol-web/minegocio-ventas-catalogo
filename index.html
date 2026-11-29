@@ -3452,16 +3452,16 @@
                 </div>
                 <div class="row g-2 mt-1 ecomp-client-extra ${destType === 'client' ? '' : 'd-none'}">
                     <div class="col-7">
-                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm ecomp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm comp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
                     </div>
                     <div class="col-5">
                         <div class="form-check form-switch mt-1">
-                            <input class="form-check-input ecomp-client-paid" type="checkbox" id="${uid}" ${comp.clientPaid ? 'checked' : ''}>
+                            <input class="form-check-input comp-client-paid" type="checkbox" id="${uid}" ${comp.clientPaid ? 'checked' : ''}>
                             <label class="form-check-label small" for="${uid}">Ya lo pagó</label>
                         </div>
                     </div>
                 </div>
-            `;
+                
             listEl.appendChild(row);
             recalcEditKitPreview();
         }
@@ -3474,15 +3474,15 @@
             else extra.classList.add('d-none');
         }
 
-        function getEditKitComponentsFromModal() {
+      function getEditKitComponentsFromModal() {
             const rows = Array.from(document.querySelectorAll('#editKitComponentsList .edit-kit-comp-row'));
             return rows.map(r => ({
                 name: r.querySelector('.ecomp-name').value.trim(),
                 qty: Math.max(1, parseInt(r.querySelector('.ecomp-qty').value, 10) || 1),
                 destination: r.querySelector('.ecomp-dest')?.value || 'stock',
                 suggestedPrice: parseFloat(r.querySelector('.ecomp-price').value) || 0,
-                clientName: r.querySelector('.ecomp-client-name')?.value.trim() || '',
-                markPaid: Boolean(r.querySelector('.ecomp-client-paid')?.checked)
+                clientName: r.querySelector('.comp-client-name')?.value.trim() || '',
+                markPaid: Boolean(r.querySelector('.comp-client-paid')?.checked)
             })).filter(c => c.name);
         }
 
