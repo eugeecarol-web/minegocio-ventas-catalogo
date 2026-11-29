@@ -3467,7 +3467,7 @@
 
         function toggleEditKitCompDestFields(selectEl) {
             const row = selectEl.closest('.edit-kit-comp-row');
-            const extra = row?.querySelector('.ecomp-client-extra');
+            const extra = row?.querySelector('.comp-client-extra');
             if (!extra) return;
             if (selectEl.value === 'client') extra.classList.remove('d-none');
             else extra.classList.add('d-none');
