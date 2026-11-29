@@ -3466,24 +3466,31 @@
         }
 
         function toggleEditKitCompDestFields(selectEl) {
-            const row = selectEl.closest('.edit-kit-comp-row');
-            const extra = row?.querySelector('.comp-client-extra');
-            if (!extra) return;
-            if (selectEl.value === 'client') extra.classList.remove('d-none');
-            else extra.classList.add('d-none');
-        }
+    const row = selectEl.closest('.edit-kit-comp-row');
+    const extra = row?.querySelector('.comp-client-extra');
+    if (!extra) return;
+    if (selectEl.value === 'client') {
+        extra.classList.remove('d-none');
+    } else {
+        extra.classList.add('d-none');
+        const nameInput = extra.querySelector('.comp-client-name');
+        const paidSwitch = extra.querySelector('.comp-client-paid');
+        if (nameInput) nameInput.value = '';
+        if (paidSwitch) paidSwitch.checked = false;
+    }
+}
 
-        function getEditKitComponentsFromModal() {
-            const rows = Array.from(document.querySelectorAll('#editKitComponentsList .edit-kit-comp-row'));
-            return rows.map(r => ({
-                name: r.querySelector('.ecomp-name').value.trim(),
-                qty: Math.max(1, parseInt(r.querySelector('.ecomp-qty').value, 10) || 1),
-                destination: r.querySelector('.ecomp-dest')?.value || 'stock',
-                suggestedPrice: parseFloat(r.querySelector('.ecomp-price').value) || 0,
-                clientName: r.querySelector('.ecomp-client-name')?.value.trim() || '',
-                markPaid: Boolean(r.querySelector('.ecomp-client-paid')?.checked)
-            })).filter(c => c.name);
-        }
+function getEditKitComponentsFromModal() {
+    const rows = Array.from(document.querySelectorAll('#editKitComponentsList .edit-kit-comp-row'));
+    return rows.map(r => ({
+        name: r.querySelector('.ecomp-name').value.trim(),
+        qty: Math.max(1, parseInt(r.querySelector('.ecomp-qty').value, 10) || 1),
+        destination: r.querySelector('.ecomp-dest')?.value || 'stock',
+        suggestedPrice: parseFloat(r.querySelector('.ecomp-price').value) || 0,
+        clientName: r.querySelector('.comp-client-name')?.value.trim() || '',
+        markPaid: Boolean(r.querySelector('.comp-client-paid')?.checked)
+    })).filter(c => c.name);
+}
 
         function recalcEditKitPreview() {
             const kitQty = Math.max(1, parseInt(document.getElementById('editKitQtyInput').value, 10) || 1);
