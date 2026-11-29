@@ -2052,6 +2052,237 @@
                 : (isPersonalUse ? '$0.00 (Consumo Personal)' : `$${finalClientPrice.toFixed(2)}`);
         }
 
+        
+        function computeKitProration(comps, kitQty, totalKitCost) {
+            const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
+            const safeKitCost = Number(totalKitCost) || 0;
+
+            const prepared = (Array.isArray(comps) ? comps : []).map(c => {
+                const unitQty = Math.max(1, parseInt(c.qty, 10) || 1);
+                const totalItemQty = unitQty * safeKitQty;
+                const refUnit = Math.max(0, Number(c.suggestedPrice) || 0);
+                const refTotal = refUnit * totalItemQty;
+                return {
+                    raw: c,
+                    unitQty,
+                    totalItemQty,
+                    refUnit,
+                    refTotal
+                };
+            });
+
+            const totalRefValue = prepared.reduce((sum, p) => sum + p.refTotal, 0);
+            const totalUnits = prepared.reduce((sum, p) => sum + p.totalItemQty, 0) || 1;
+
+            return prepared.map(p => {
+                const assignedCost = totalRefValue > 0
+                    ? (safeKitCost * (p.refTotal / totalRefValue))
+                    : (safeKitCost * (p.totalItemQty / totalUnits));
+                const unitCost = p.totalItemQty > 0 ? (assignedCost / p.totalItemQty) : 0;
+                const discountPct = p.refUnit > 0
+                    ? Math.max(0, Math.min(100, Number((((p.refUnit - unitCost) / p.refUnit) * 100).toFixed(2))))
+                    : 0;
+
+                return {
+                    ...p.raw,
+                    totalItemQty: p.totalItemQty,
+                    refUnit: p.refUnit,
+                    assignedCost,
+                    unitCost,
+                    discountPct
+                };
+            });
+        }
+
+        function computeSaleProfitAndMargin(salePriceTotal, costTotal) {
+            const sale = Number(salePriceTotal) || 0;
+            const cost = Number(costTotal) || 0;
+            const netProfit = sale - cost;
+            const marginPct = sale > 0 ? (netProfit / sale) * 100 : 0;
+            return {
+                netProfit,
+                marginPct
+            };
+        }
+
+        function getInheritedComponentCost(order, item) {
+            const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
+            const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
+            if (isGift) return 0;
+
+            const explicitCost = Number(item?.cost);
+            if (!Number.isNaN(explicitCost) && explicitCost > 0) {
+                return explicitCost;
+            }
+
+            const explicitUnitCost = Number(item?.unitCost);
+            if (!Number.isNaN(explicitUnitCost) && explicitUnitCost > 0) {
+                return explicitUnitCost * qty;
+            }
+
+            if (order && typeof getKitComponentAssignedCost === 'function') {
+                const kitCost = Number(getKitComponentAssignedCost(order, item)) || 0;
+                if (kitCost > 0) return kitCost;
+            }
+
+            return 0;
+        }
+
+        function buildProratedKitArtifacts({
+            campaign,
+            brand,
+            kitSku,
+            kitName,
+            kitQty,
+            kitPts,
+            kitPaidPerUnit,
+            comps,
+            kitGroupId,
+            priorMovements = []
+        }) {
+            const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
+            const safePaidPerUnit = Number(kitPaidPerUnit) || 0;
+            const totalKitCost = safePaidPerUnit * safeKitQty;
+            const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
+            const proratedComps = computeKitProration(comps, safeKitQty, totalKitCost);
+
+            const totalKitRefValue = proratedComps.reduce((sum, p) => sum + (p.refUnit * (parseInt(p.qty, 10) || 1)), 0);
+            const kitDiscountPct = totalKitRefValue > 0
+                ? Math.max(0, Math.min(100, Number((((totalKitRefValue - safePaidPerUnit) / totalKitRefValue) * 100).toFixed(2))))
+                : 0;
+
+            const initialComponents = proratedComps.map(p => {
+                const dest = p.destination || 'stock';
+                const saleAmt = dest === 'client' ? (p.refUnit * p.totalItemQty) : 0;
+                const targetLabel = dest === 'client'
+                    ? p.clientName
+                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
+
+                return {
+                    name: p.name,
+                    initialQty: p.totalItemQty,
+                    remainingStockQty: dest === 'stock' ? p.totalItemQty : 0,
+                    soldQty: dest === 'client' ? p.totalItemQty : 0,
+                    personalQty: dest === 'personal' ? p.totalItemQty : 0,
+                    recoveredAmount: saleAmt,
+                    unitCost: p.unitCost,
+                    discountPct: p.discountPct,
+                    distributions: [{
+                        type: dest,
+                        target: targetLabel,
+                        qty: p.totalItemQty,
+                        amount: saleAmt,
+                        cost: p.assignedCost,
+                        unitCost: p.unitCost,
+                        discountPct: p.discountPct
+                    }]
+                };
+            });
+
+            const itemsToSave = [{
+                isOwnStock: false,
+                isKitHeaderOnly: true,
+                ...(priorMovements.length > 0 ? { kitMovementHistory: priorMovements } : {}),
+                isGift: false,
+                kitGroupId: activeGroupId,
+                kitComponentsTracker: initialComponents,
+                brand,
+                code: kitSku,
+                page: '',
+                name: `${kitName} (Kit distribuido)`,
+                qty: safeKitQty,
+                points: kitPts,
+                totalPoints: kitPts * safeKitQty,
+                price: totalKitRefValue,
+                unitCost: safePaidPerUnit,
+                discountPct: kitDiscountPct,
+                clientDiscountPct: 0,
+                wholesaleDiscountPct: kitDiscountPct,
+                finalClientPrice: 0,
+                cost: totalKitCost,
+                profit: 0
+            }];
+
+            const clientGroups = {};
+
+            proratedComps.forEach(p => {
+                const dest = p.destination || 'stock';
+                const baseComponentFields = {
+                    isGift: false,
+                    fromKitCode: kitSku,
+                    kitGroupId: activeGroupId,
+                    brand,
+                    code: `KIT-${kitSku}`,
+                    page: '',
+                    name: p.name,
+                    qty: p.totalItemQty,
+                    points: 0,
+                    totalPoints: 0,
+                    price: p.refUnit,
+                    unitCost: p.unitCost,
+                    discountPct: p.discountPct,
+                    clientDiscountPct: 0,
+                    wholesaleDiscountPct: p.discountPct
+                };
+
+                if (dest === 'stock') {
+                    itemsToSave.push({
+                        ...baseComponentFields,
+                        isOwnStock: true,
+                        isPersonalUse: false,
+                        isReadyForImmediateDelivery: true,
+                        finalClientPrice: 0,
+                        cost: p.assignedCost,
+                        profit: 0
+                    });
+                } else if (dest === 'personal') {
+                    itemsToSave.push({
+                        ...baseComponentFields,
+                        isOwnStock: false,
+                        isPersonalUse: true,
+                        isReadyForImmediateDelivery: true,
+                        finalClientPrice: 0,
+                        cost: p.assignedCost,
+                        profit: 0
+                    });
+                } else if (dest === 'client') {
+                    const cKey = p.clientName.trim().toLowerCase();
+                    if (!clientGroups[cKey]) {
+                        clientGroups[cKey] = {
+                            clientName: p.clientName.trim(),
+                            items: [],
+                            paidAdd: 0,
+                            costAdd: 0,
+                            profitAdd: 0
+                        };
+                    }
+                    const lineTotal = p.refUnit * p.totalItemQty;
+                    const { netProfit } = computeSaleProfitAndMargin(lineTotal, p.assignedCost);
+
+                    clientGroups[cKey].items.push({
+                        ...baseComponentFields,
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        fromKitSale: true,
+                        finalClientPrice: lineTotal,
+                        cost: p.assignedCost,
+                        profit: netProfit
+                    });
+                    clientGroups[cKey].costAdd += p.assignedCost;
+                    clientGroups[cKey].profitAdd += netProfit;
+                    if (p.markPaid) clientGroups[cKey].paidAdd += lineTotal;
+                }
+            });
+
+            return {
+                activeGroupId,
+                totalKitCost,
+                kitDiscountPct,
+                itemsToSave,
+                clientGroups
+            };
+        }
+
         function normalizeOrderData(rawOrder) {
             const o = rawOrder && typeof rawOrder === 'object' ? rawOrder : {};
             const items = Array.isArray(o.items) ? o.items : [];
@@ -2073,7 +2304,7 @@
                 // El costo queda asociado únicamente al kit completo (header/compra del kit) o a productos no provenientes de kit,
                 // evitando duplicar costos en componentes sueltos o ventas de un kit ya pagado en el kit.
                 const hasSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '';
-                const itemCost = (isUnpackedKitComponent || isSoldFromKit || isGift)
+                const itemCost = isGift
                     ? 0
                     : (hasSavedCost
                         ? (Number(item.cost) || 0)
@@ -2085,13 +2316,9 @@
                         ? Number(item.finalClientPrice)
                         : (basePrice * (1 - (clientDisc / 100)) * qty));
 
-                const itemProfit = isNonBillableItem
-                    ? 0
-                    : (isSoldFromKit
-                        ? 0
-                        : (item?.profit !== undefined && Number(item.profit) !== 0
-                            ? Number(item.profit)
-                            : (itemFinal - itemCost)));
+                const { netProfit: itemProfit } = isNonBillableItem
+                    ? { netProfit: 0 }
+                    : computeSaleProfitAndMargin(itemFinal, itemCost);
 
                 const itemPts = isKitHeaderOnly
                     ? (Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0)
@@ -3175,140 +3402,20 @@
                 return;
             }
 
-            const totalKitCost = kitPaidPerUnit * kitQty;
-            const kitGroupId = `kit_${kitSku}_${Date.now()}`;
-
-            const totalComponentUnits = comps.reduce((sum, c) => sum + c.qty * kitQty, 0) || 1;
-            const initialComponents = comps.map(c => {
-                const totalItemQty = c.qty * kitQty;
-                const assignedCost = totalKitCost * totalItemQty / totalComponentUnits;
-                const dest = c.destination || 'stock';
-                const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
-                const targetLabel = dest === 'client'
-                    ? c.clientName
-                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
-
-                return {
-                    name: c.name,
-                    initialQty: totalItemQty,
-                    remainingStockQty: dest === 'stock' ? totalItemQty : 0,
-                    soldQty: dest === 'client' ? totalItemQty : 0,
-                    personalQty: dest === 'personal' ? totalItemQty : 0,
-                    recoveredAmount: saleAmt,
-                    distributions: [{
-                        type: dest,
-                        target: targetLabel,
-                        qty: totalItemQty,
-                        amount: saleAmt,
-                        cost: assignedCost
-                    }]
-                };
-            });
-
-            const itemsToSave = [{
-                isOwnStock: false,
-                isKitHeaderOnly: true,
-                isGift: false,
-                kitGroupId,
-                kitComponentsTracker: initialComponents,
+            const {
+                activeGroupId: kitGroupId,
+                totalKitCost,
+                itemsToSave,
+                clientGroups
+            } = buildProratedKitArtifacts({
+                campaign,
                 brand,
-                code: kitSku,
-                page: '',
-                name: `${kitName} (Kit distribuido)`,
-                qty: kitQty,
-                points: kitPts,
-                totalPoints: kitPts * kitQty,
-                price: 0,
-                clientDiscountPct: 0,
-                wholesaleDiscountPct: 0,
-                finalClientPrice: 0,
-                cost: totalKitCost,
-                profit: 0
-            }];
-
-            const clientGroups = {};
-
-            comps.forEach(c => {
-                const totalItemQty = c.qty * kitQty;
-                const dest = c.destination || 'stock';
-
-                if (dest === 'stock') {
-                    itemsToSave.push({
-                        isOwnStock: true,
-                        isPersonalUse: false,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: 0,
-                        profit: 0
-                    });
-                } else if (dest === 'personal') {
-                    itemsToSave.push({
-                        isOwnStock: false,
-                        isPersonalUse: true,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: totalKitCost * totalItemQty / totalComponentUnits,
-                        profit: 0
-                    });
-                } else if (dest === 'client') {
-                    const cKey = c.clientName.trim().toLowerCase();
-                    if (!clientGroups[cKey]) {
-                        clientGroups[cKey] = {
-                            clientName: c.clientName.trim(),
-                            items: [],
-                            paidAdd: 0
-                        };
-                    }
-                    const lineTotal = c.suggestedPrice * totalItemQty;
-                    clientGroups[cKey].items.push({
-                        isOwnStock: false,
-                        isPersonalUse: false,
-                        isGift: false,
-                        fromKitSale: true,
-                        fromKitCode: kitSku,
-                        kitGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: lineTotal,
-                        cost: 0,
-                        profit: 0
-                    });
-                    if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
-                }
+                kitSku,
+                kitName,
+                kitQty,
+                kitPts,
+                kitPaidPerUnit,
+                comps
             });
 
             const newKitDoc = {
@@ -3369,8 +3476,8 @@
                         isPurePersonalUse: false,
                         fromOwnStock: true,
                         total: grpTotal,
-                        totalProfit: 0,
-                        totalCost: 0,
+                        totalProfit: grp.profitAdd || 0,
+                        totalCost: grp.costAdd || 0,
                         totalPoints: 0,
                         paidAmount: grp.paidAdd,
                         paymentStatus: grp.paidAdd >= grpTotal && grpTotal > 0 ? 'Pagado' : (grp.paidAdd > 0 ? 'Parcial' : 'Pendiente'),
@@ -3768,141 +3875,24 @@
                 }
             }
 
-            // 2. Construimos los nuevos ítems del kit (encabezado + stock + consumo personal)
-            const totalKitCost = kitPaidPerUnit * kitQty;
-            const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
-            const totalComponentUnits = comps.reduce((sum, c) => sum + c.qty * kitQty, 0) || 1;
-
-            const initialComponents = comps.map(c => {
-                const totalItemQty = c.qty * kitQty;
-                const assignedCost = totalKitCost * totalItemQty / totalComponentUnits;
-                const dest = c.destination || 'stock';
-                const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
-                const targetLabel = dest === 'client'
-                    ? c.clientName
-                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
-                return {
-                    name: c.name,
-                    initialQty: totalItemQty,
-                    remainingStockQty: dest === 'stock' ? totalItemQty : 0,
-                    soldQty: dest === 'client' ? totalItemQty : 0,
-                    personalQty: dest === 'personal' ? totalItemQty : 0,
-                    recoveredAmount: saleAmt,
-                    distributions: [{
-                        type: dest,
-                        target: targetLabel,
-                        qty: totalItemQty,
-                        amount: saleAmt,
-                        cost: assignedCost
-                    }]
-                };
-            });
-
+            // 2. Construimos los nuevos ítems del kit con prorrateo por valor de referencia y descuento registrado
             const previousHeader = (kitOrder.items || []).find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, originalCode));
             const priorMovements = [ ...(previousHeader?.kitMovementHistory || []), ...(previousHeader?.kitComponentsTracker || []).flatMap(c => (c.distributions || []).map(d => ({ ...d, product: c.name }))) ];
-            const newKitItems = [{
-                isOwnStock: false,
-                isKitHeaderOnly: true,
-                kitMovementHistory: priorMovements,
-                isGift: false,
-                kitGroupId: activeGroupId,
-                kitComponentsTracker: initialComponents,
+            const {
+                activeGroupId,
+                itemsToSave: newKitItems,
+                clientGroups
+            } = buildProratedKitArtifacts({
+                campaign,
                 brand,
-                code: kitSku,
-                page: '',
-                name: `${kitName} (Kit distribuido)`,
-                qty: kitQty,
-                points: kitPts,
-                totalPoints: kitPts * kitQty,
-                price: 0,
-                clientDiscountPct: 0,
-                wholesaleDiscountPct: 0,
-                finalClientPrice: 0,
-                cost: totalKitCost,
-                profit: 0
-            }];
-
-            const clientGroups = {};
-            comps.forEach(c => {
-                const totalItemQty = c.qty * kitQty;
-                const dest = c.destination || 'stock';
-                if (dest === 'stock') {
-                    newKitItems.push({
-                        isOwnStock: true,
-                        isPersonalUse: false,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: 0,
-                        profit: 0
-                    });
-                } else if (dest === 'personal') {
-                    newKitItems.push({
-                        isOwnStock: false,
-                        isPersonalUse: true,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: totalKitCost * totalItemQty / totalComponentUnits,
-                        profit: 0
-                    });
-                } else if (dest === 'client') {
-                    const cKey = c.clientName.trim().toLowerCase();
-                    if (!clientGroups[cKey]) {
-                        clientGroups[cKey] = {
-                            clientName: c.clientName.trim(),
-                            items: [],
-                            paidAdd: 0
-                        };
-                    }
-                    const lineTotal = c.suggestedPrice * totalItemQty;
-                    clientGroups[cKey].items.push({
-                        isOwnStock: false,
-                        isPersonalUse: false,
-                        isGift: false,
-                        fromKitSale: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: lineTotal,
-                        cost: 0,
-                        profit: 0
-                    });
-                    if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
-                }
+                kitSku,
+                kitName,
+                kitQty,
+                kitPts,
+                kitPaidPerUnit,
+                comps,
+                kitGroupId,
+                priorMovements
             });
 
             const unaffectedKitOrderItems = (kitOrder.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
@@ -5395,10 +5385,11 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
 
             const isGiftItem = Boolean(stockItem.isGift ?? stockItem.isCompanyGift);
             const isFromKit = Boolean(stockItem.fromKitCode) || /^KIT-/i.test(String(stockItem.code || '').trim());
-            const unitCost = (isGiftItem || isFromKit) ? 0 : ((Number(stockItem.cost) || 0) / availableQty);
+            const inheritedTotalCost = getInheritedComponentCost(stockOrder, stockItem);
+            const unitCost = isGiftItem ? 0 : (inheritedTotalCost / availableQty);
             const saleTotal = unitPrice * sellQty;
-            const saleCost = isFromKit ? 0 : (unitCost * sellQty);
-            const saleProfit = isFromKit ? 0 : (saleTotal - saleCost);
+            const saleCost = isGiftItem ? 0 : (unitCost * sellQty);
+            const { netProfit: saleProfit } = computeSaleProfitAndMargin(saleTotal, saleCost);
 
             const soldItem = {
                 isOwnStock: false,
