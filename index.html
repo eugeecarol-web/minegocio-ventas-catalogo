@@ -3421,6 +3421,7 @@
             const row = document.createElement('div');
             row.className = 'p-2 bg-light rounded border edit-kit-comp-row';
             const destType = comp.destination || 'stock';
+            const uid = 'ecompPaid_' + Math.random().toString(36).slice(2, 8);
             row.innerHTML = `
                 <div class="row g-2 align-items-center">
                     <div class="col-12 col-md-4">
@@ -3449,14 +3450,14 @@
                         </button>
                     </div>
                 </div>
-                <div class="row g-2 mt-1 comp-client-extra ${destType === 'client' ? '' : 'd-none'}">
+                <div class="row g-2 mt-1 ecomp-client-extra ${destType === 'client' ? '' : 'd-none'}">
                     <div class="col-7">
-                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm comp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm ecomp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
                     </div>
                     <div class="col-5">
-                        <div class="form-check form-switch pt-1 mb-0">
-                            <input class="form-check-input comp-client-paid" type="checkbox" ${comp.markPaid ? 'checked' : ''}>
-                            <label class="form-check-label small">Cobrado</label>
+                        <div class="form-check form-switch mt-1">
+                            <input class="form-check-input ecomp-client-paid" type="checkbox" id="${uid}" ${comp.clientPaid ? 'checked' : ''}>
+                            <label class="form-check-label small" for="${uid}">Ya lo pagó</label>
                         </div>
                     </div>
                 </div>
@@ -4018,12 +4019,7 @@
         showToastMessage('Ocurrió un error al guardar los cambios del kit.', 'danger');
     }
 }
-console.log('CLICK EN GUARDAR KIT', {
-    orderId: document.getElementById('editKitOrderId')?.value,
-    kitGroupId: document.getElementById('editKitGroupId')?.value,
-    compsLen: typeof getEditKitComponentsFromModal === 'function' ? getEditKitComponentsFromModal().length : 'NO_FN'
-});
-   
+  
         const LOCAL_CANCELLED_KITS_KEY = 'catalogo_cancelled_kits_v1';
         let cancelledKitsHistory = [];
 
