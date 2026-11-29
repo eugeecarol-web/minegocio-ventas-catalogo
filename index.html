@@ -7,6 +7,7 @@
   <!-- Firebase SDK compat para sincronización en tiempo real -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <!-- html2canvas para descargar el ticket y el cupón en PNG -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <!-- SheetJS para exportar la planilla Excel (.xlsx) de carga automática -->
@@ -707,31 +708,35 @@
   <svg class="brand-waves-bg" viewBox="0 0 400 380" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
    <path d="M92 -20C95 95 165 145 215 190C265 235 235 315 315 340C365 355 410 330 430 310V-20H92Z" fill="#E39D34" /> <path d="M192 -20C188 70 250 115 260 185C270 250 220 285 280 315C330 340 395 305 430 285V-20H192Z" fill="#E45E27" /> <path d="M292 -20C285 45 330 85 335 145C340 195 315 230 365 250C395 262 418 250 435 240V-20H292Z" fill="#AE3820" />
   </svg>
-  <header id="bienvenida" class="welcome-screen canva-header">
-   <div class="welcome-panel canva-banner">
+  <section id="loginScreen" class="welcome-screen">
+   <div class="welcome-panel" style="grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);">
     <div>
-     <span class="welcome-eyebrow canva-tag"><i class="bi bi-stars" aria-hidden="true"></i> Tu espacio de gestión</span>
-     <h1 class="welcome-title">Bienvenida a
-      <br>
-      Mi Negocio por Catálogo</h1>
-     <p class="welcome-description canva-text">Todo lo que necesitás para organizar tus campañas, pedidos, cobranzas y stock en un solo lugar. Empezá cuando quieras: tu información está justo debajo.</p>
-     <a id="continueToApp" class="btn btn-primary welcome-cta canva-button" href="#contenido-app">Ir a mi información <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+     <span class="welcome-eyebrow"><i class="bi bi-shield-lock-fill" aria-hidden="true"></i> Acceso Privado</span>
+     <h1 class="welcome-title">Mi Negocio por Catálogo</h1>
+     <p class="welcome-description">Panel exclusivo de gestión para campañas, pedidos, cobranzas y stock propio de <strong>Euge Carol</strong>.</p>
     </div>
-    <aside class="welcome-access canva-card" aria-label="Vista ilustrativa de acceso">
-     <span class="welcome-access-icon" aria-hidden="true"><i class="bi bi-person-circle"></i></span>
-     <h2>Un espacio para tu negocio</h2>
-     <p>Una vista sencilla para empezar. No necesitás iniciar sesión para consultar la aplicación.</p>
-     <div class="welcome-mock-row" aria-hidden="true">
-      <i class="bi bi-person"></i> Tu espacio de trabajo
+    <div class="welcome-access">
+     <div class="d-flex align-items-center justify-content-between mb-3">
+      <span class="welcome-access-icon"><i class="bi bi-person-badge"></i></span>
+      <div class="brand-logo-pair" aria-label="Natura y AVON">
+       <span class="brand-logo-natura">
+        <img src="logoNatura.png" alt="natura" class="brand-logo-natura-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+        <span class="brand-logo-natura-word fw-bold" style="display:none;">natura</span>
+       </span>
+       <span class="brand-logo-avon-word">AVON</span>
+      </div>
      </div>
-     <div class="welcome-mock-row" aria-hidden="true">
-      <i class="bi bi-grid"></i> Campañas · Pedidos · Cobranzas
-     </div>
-     <p class="welcome-mock-note">Vista ilustrativa · Sin acceso ni autenticación</p>
-    </aside>
+     <h2>Iniciar sesión</h2>
+     <p>Ingresá con tu cuenta autorizada de Google para ver y administrar tu información.</p>
+     <div id="loginErrorMsg" class="alert alert-danger py-2 small d-none" role="alert"></div>
+     <button type="button" id="googleLoginBtn" class="btn btn-primary w-100 fw-bold py-2 d-flex align-items-center justify-content-center gap-2" onclick="handleGoogleLogin()">
+      <i class="bi bi-google"></i> Continuar con Google
+     </button>
+     <p class="welcome-mock-note text-center mt-3">Protegido con Firebase Authentication</p>
+    </div>
    </div>
-  </header>
-  <div id="contenido-app" class="container my-4 app-content-wrapper">
+  </section>
+  <div id="contenido-app" class="container my-4 app-content-wrapper d-none">
    <!-- Encabezado Principal -->
    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-2 border-bottom" style="border-color: rgba(158, 55, 36, 0.12) !important;">
     <div>
@@ -744,7 +749,7 @@
        <span class="brand-logo-natura"> <img src="logoNatura.png" alt="natura" class="brand-logo-natura-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';"> <span class="brand-logo-natura-word fw-bold" style="display:none;">natura</span> </span> <span class="brand-logo-avon-word">AVON</span>
       </div>
       <div class="lh-1 border-start ps-2" style="border-color: rgba(201, 152, 70, 0.35) !important;">
-       <div class="small fw-bold" style="color: #1F1815;">M. EUGENIA CAROL</div>
+       <div class="small fw-bold" style="color: #1F1815;">Euge Carol</div>
        <div style="font-size: 11px; color: #6E5A52;">
         <i class="bi bi-whatsapp text-success"></i> 381-519-3109
        </div>
@@ -754,6 +759,7 @@
       <span class="small fw-bold text-secondary">Tu Nivel:</span> <select id="globalRevellerTier" class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4" style="color: var(--avon-color); box-shadow: none;" onchange="updateRevellerTier(this.value)"> <option value="25">Bronce (25%)</option> <option value="30">Plata (30%)</option> <option value="32">Oro (32%)</option> <option value="35">Zafiro (35%)</option> <option value="40">Diamante (40%)</option> </select>
      </div>
      <span class="badge bg-dark fs-6" id="activeCampaignBadge">Campaña: Cargando...</span>
+     <button type="button" id="logoutBtn" class="btn btn-sm btn-outline-danger fw-semibold" onclick="logoutUser()" title="Cerrar sesión"><i class="bi bi-box-arrow-right me-1"></i>Salir</button>
     </div>
    </div>
    <!-- Mensajes de estado (sin alert()) -->
@@ -1348,7 +1354,7 @@
         </div>
         <div class="coupon-footer-row">
          <div style="font-size: 11px; line-height: 1.25; color: #1F1815;">
-          <div class="ticket-signature" style="font-size: 1rem;">M. Eugenia Carol</div>
+          <div class="ticket-signature" style="font-size: 1rem;">Euge Carol</div>
           <div class="fw-bold">
            <i class="bi bi-whatsapp text-success"></i> 381-519-3109
           </div>
@@ -1645,7 +1651,7 @@
           <img id="ticketQrImg" src="" alt="QR Revistas Interactivas" class="rounded border bg-white p-1" style="width: 68px; height: 68px; object-fit: contain;">
          </div>
          <div class="col-7 text-end pe-1">
-          <div class="ticket-signature">M. Eugenia Carol</div>
+          <div class="ticket-signature">Euge Carol</div>
           <div class="fw-semibold mt-1" style="font-size: 0.9rem;">
            <i class="bi bi-whatsapp text-success"></i> 381-519-3109
           </div>
@@ -1672,14 +1678,20 @@
             appId: "1:1031476884953:web:33e775518b497f1d3595c8"
         };
 
+        // Opcional: colocá aquí tu correo Gmail para restringir el acceso únicamente a tu cuenta (ej: 'eugenia@gmail.com')
+        const ALLOWED_ADMIN_EMAIL = '';
+
         let db = null;
+        let auth = null;
+        let listenersInitialized = false;
         try {
             if (!firebase.apps.length) {
                 firebase.initializeApp(firebaseConfig);
             }
             db = firebase.firestore();
+            auth = firebase.auth();
         } catch (err) {
-            console.warn('Firestore no disponible en este entorno:', err);
+            console.warn('Firebase no disponible en este entorno:', err);
         }
 
         const LOCAL_CATALOG_KEY = 'catalogo_saved_products_v1';
@@ -1785,7 +1797,6 @@
             renderCollections();
             renderOwnStock();
             renderModule5Dashboard();
-            initFirebaseListeners();
             calculateItemPreview();
         });
 
@@ -2093,6 +2104,77 @@
                 paidAmount
             };
         }
+
+
+        function setupAuthObserver() {
+            const loginScreen = document.getElementById('loginScreen');
+            const appContent = document.getElementById('contenido-app');
+            if (!auth) {
+                if (loginScreen) loginScreen.classList.add('d-none');
+                if (appContent) appContent.classList.remove('d-none');
+                return;
+            }
+
+            auth.onAuthStateChanged(async user => {
+                const errorBox = document.getElementById('loginErrorMsg');
+                if (user) {
+                    const userEmail = String(user.email || '').trim().toLowerCase();
+                    if (ALLOWED_ADMIN_EMAIL && userEmail !== ALLOWED_ADMIN_EMAIL.trim().toLowerCase()) {
+                        await auth.signOut();
+                        if (errorBox) {
+                            errorBox.textContent = 'Esta cuenta de Google no está autorizada para ingresar.';
+                            errorBox.classList.remove('d-none');
+                        }
+                        return;
+                    }
+                    if (errorBox) errorBox.classList.add('d-none');
+                    if (loginScreen) loginScreen.classList.add('d-none');
+                    if (appContent) appContent.classList.remove('d-none');
+                    if (!listenersInitialized) {
+                        listenersInitialized = true;
+                        initFirebaseListeners();
+                    }
+                } else {
+                    if (appContent) appContent.classList.add('d-none');
+                    if (loginScreen) loginScreen.classList.remove('d-none');
+                }
+            });
+        }
+
+        async function handleGoogleLogin() {
+            if (!auth) {
+                showToastMessage('Firebase Auth no está disponible.', 'warning');
+                return;
+            }
+            const provider = new firebase.auth.GoogleAuthProvider();
+            const errorBox = document.getElementById('loginErrorMsg');
+            const btn = document.getElementById('googleLoginBtn');
+            if (errorBox) errorBox.classList.add('d-none');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Conectando...';
+            }
+            try {
+                await auth.signInWithPopup(provider);
+            } catch (err) {
+                if (err?.code !== 'auth/popup-closed-by-user' && errorBox) {
+                    errorBox.textContent = 'No se pudo iniciar sesión con Google. Verificá que Google esté habilitado en Firebase.';
+                    errorBox.classList.remove('d-none');
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-google"></i> Continuar con Google';
+                }
+            }
+        }
+
+        async function logoutUser() {
+            if (!auth) return;
+            await auth.signOut();
+        }
+
+        setupAuthObserver();
 
         function initFirebaseListeners() {
             if (!db) {
@@ -4202,7 +4284,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 text += `\n• *[${i.brand || 'Natura'}]* ${i.name} ${i.code && !/^KIT-/i.test(i.code) ? `(Cód: ${i.code})` : ''} x${i.qty || 1} - $${linePrice.toFixed(2)}`;
             });
             text += `\n\n💳 *TOTAL A ABONAR: $${(Number(order.total) || 0).toFixed(2)}*`;
-            text += `\nConsultora: *M. Eugenia Carol* • WhatsApp: 381-519-3109`;
+            text += `\nConsultora: *Euge Carol* • WhatsApp: 381-519-3109`;
             text += `\n¡Muchas gracias por tu compra, que la disfrutes! ✨`;
             return text;
         }
@@ -4490,7 +4572,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 text += `\n• Total del pedido: $${total.toFixed(2)}\n• Abonado: $${paid.toFixed(2)}`;
             }
             text += `\n• *Saldo pendiente: $${saldo.toFixed(2)}*${dueLine}`;
-            text += `\n\nCuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. ¡Muchas gracias por tu confianza! ✨\n*M. Eugenia Carol* • 📱 381-519-3109`;
+            text += `\n\nCuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. ¡Muchas gracias por tu confianza! ✨\n*Euge Carol* • 📱 381-519-3109`;
 
             const phoneClean = String(o.clientPhone || '').replace(/\D/g, '');
             const url = phoneClean
@@ -5579,7 +5661,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 msg += `\n\n✨ *Novedades:* ${extraNotes}`;
             }
 
-            msg += `\n\nEscribime por acá y coordinamos con gusto 😊\n*M. Eugenia Carol* • 📱 381-519-3109`;
+            msg += `\n\nEscribime por acá y coordinamos con gusto 😊\n*Euge Carol* • 📱 381-519-3109`;
             return msg;
         }
 
@@ -5599,7 +5681,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 ? `Links:\n- Natura: ${camp.linkNatura || 'N/A'}\n- Avon: ${camp.linkAvon || 'N/A'}\n- Casa & Estilo: ${camp.linkCasa || 'N/A'}`
                 : '';
 
-            const prompt = `Actúa como M. Eugenia Carol (WhatsApp 381-519-3109), consultora de Natura, Avon y Casa & Estilo. Redacta un mensaje de WhatsApp cálido, cercano y atractivo con emojis.
+            const prompt = `Actúa como Euge Carol (WhatsApp 381-519-3109), consultora de Natura, Avon y Casa & Estilo. Redacta un mensaje de WhatsApp cálido, cercano y atractivo con emojis.
 - Campaña: ${campaignName || 'General'} (Cierra el: ${camp && camp.endDate ? formatDateAR(camp.endDate) : 'próximamente'})
 - Tipo: ${messageType}
 - Marca: ${brand}
