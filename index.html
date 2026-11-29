@@ -3697,297 +3697,297 @@
         }
 
         async function saveEditedUnpackedKit() {
-            const orderId = document.getElementById('editKitOrderId').value;
-            const kitGroupId = document.getElementById('editKitGroupId').value;
-            const originalCode = document.getElementById('editKitOriginalCode').value;
+    const orderId = document.getElementById('editKitOrderId').value;
+    const kitGroupId = document.getElementById('editKitGroupId').value;
+    const originalCode = document.getElementById('editKitOriginalCode').value;
 
-            const campaign = document.getElementById('editKitCampaignSelect').value;
-            const brand = document.getElementById('editKitBrandSelect').value || 'Natura';
-            const kitSku = document.getElementById('editKitSkuInput').value.trim();
-            const kitName = document.getElementById('editKitNameInput').value.trim() || 'Kit';
-            const kitQty = Math.max(1, parseInt(document.getElementById('editKitQtyInput').value, 10) || 1);
-            const kitPts = Math.max(0, parseInt(document.getElementById('editKitPointsInput').value, 10) || 0);
-            const kitPaidPerUnit = parseFloat(document.getElementById('editKitPaidInput').value) || 0;
-            const comps = getEditKitComponentsFromModal();
+    const campaign = document.getElementById('editKitCampaignSelect').value;
+    const brand = document.getElementById('editKitBrandSelect').value || 'Natura';
+    const kitSku = document.getElementById('editKitSkuInput').value.trim();
+    const kitName = document.getElementById('editKitNameInput').value.trim() || 'Kit';
+    const kitQty = Math.max(1, parseInt(document.getElementById('editKitQtyInput').value, 10) || 1);
+    const kitPts = Math.max(0, parseInt(document.getElementById('editKitPointsInput').value, 10) || 0);
+    const kitPaidPerUnit = parseFloat(document.getElementById('editKitPaidInput').value) || 0;
+    const comps = getEditKitComponentsFromModal();
 
-            if (!campaign || !kitSku || comps.length === 0) {
-                showToastMessage('Completá la campaña, el código del kit y al menos un producto.', 'warning');
-                return;
+    if (!campaign || !kitSku || comps.length === 0) {
+        showToastMessage('Completá la campaña, el código del kit y al menos un producto.', 'warning');
+        return;
+    }
+
+    const missingClient = comps.find(c => c.destination === 'client' && !c.clientName);
+    if (missingClient) {
+        showToastMessage(`Indicá el nombre del cliente para "${missingClient.name}".`, 'warning');
+        return;
+    }
+
+    const kitOrder = orders.find(o => o.id === orderId);
+    if (!kitOrder) return;
+
+    // 1. Limpiamos ítems anteriores vinculados al kit en pedidos de clientes y preservamos lo ya cobrado si aplica
+    const prevClientOrders = orders
+        .map(normalizeOrderData)
+        .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, kitGroupId, originalCode)));
+
+    const previousPaidByClientKey = {};
+    for (const co of prevClientOrders) {
+        const cKey = co.clientName.trim().toLowerCase();
+        const remainingItems = (co.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
+        const removedItems = (co.items || []).filter(it => isItemLinkedToKit(it, kitGroupId, originalCode));
+        const removedTotal = removedItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+        const prevPaid = Number(co.paidAmount) || 0;
+        previousPaidByClientKey[cKey] = (previousPaidByClientKey[cKey] || 0) + prevPaid;
+
+        if (remainingItems.length === 0) {
+            if (db) await db.collection('orders').doc(co.id).delete();
+            else orders = orders.filter(x => x.id !== co.id);
+        } else {
+            const remTotal = remainingItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+            const remProfit = remainingItems.reduce((s, it) => s + (Number(it.profit) || 0), 0);
+            const adjPaid = Math.max(0, prevPaid - removedTotal);
+            const updCo = {
+                items: remainingItems,
+                total: remTotal,
+                totalProfit: remProfit,
+                paidAmount: adjPaid,
+                paymentStatus: adjPaid >= remTotal && remTotal > 0 ? 'Pagado' : (adjPaid > 0 ? 'Parcial' : 'Pendiente')
+            };
+            if (db) await db.collection('orders').doc(co.id).update(updCo);
+            else {
+                const idx = orders.findIndex(x => x.id === co.id);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updCo });
             }
+        }
+    }
 
-            const missingClient = comps.find(c => c.destination === 'client' && !c.clientName);
-            if (missingClient) {
-                showToastMessage(`Indicá el nombre del cliente para "${missingClient.name}".`, 'warning');
-                return;
-            }
+    // 2. Construimos los nuevos ítems del kit (encabezado + stock + consumo personal)
+    const totalKitCost = kitPaidPerUnit * kitQty;
+    const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
+    const totalComponentUnits = comps.reduce((sum, c) => sum + c.qty * kitQty, 0) || 1;
 
-            const kitOrder = orders.find(o => o.id === orderId);
-            if (!kitOrder) return;
+    const initialComponents = comps.map(c => {
+        const totalItemQty = c.qty * kitQty;
+        const assignedCost = totalKitCost * totalItemQty / totalComponentUnits;
+        const dest = c.destination || 'stock';
+        const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
+        const targetLabel = dest === 'client'
+            ? c.clientName
+            : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
+        return {
+            name: c.name,
+            initialQty: totalItemQty,
+            remainingStockQty: dest === 'stock' ? totalItemQty : 0,
+            soldQty: dest === 'client' ? totalItemQty : 0,
+            personalQty: dest === 'personal' ? totalItemQty : 0,
+            recoveredAmount: saleAmt,
+            distributions: [{
+                type: dest,
+                target: targetLabel,
+                qty: totalItemQty,
+                amount: saleAmt,
+                cost: assignedCost
+            }]
+        };
+    });
 
-            // 1. Limpiamos ítems anteriores vinculados al kit en pedidos de clientes y preservamos lo ya cobrado si aplica
-            const prevClientOrders = orders
-                .map(normalizeOrderData)
-                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, kitGroupId, originalCode)));
+    const previousHeader = (kitOrder.items || []).find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, originalCode));
+    const priorMovements = [ ...(previousHeader?.kitMovementHistory || []), ...(previousHeader?.kitComponentsTracker || []).flatMap(c => (c.distributions || []).map(d => ({ ...d, product: c.name }))) ];
+    const newKitItems = [{
+        isOwnStock: false,
+        isKitHeaderOnly: true,
+        kitMovementHistory: priorMovements,
+        isGift: false,
+        kitGroupId: activeGroupId,
+        kitComponentsTracker: initialComponents,
+        brand,
+        code: kitSku,
+        page: '',
+        name: `${kitName} (Kit distribuido)`,
+        qty: kitQty,
+        points: kitPts,
+        totalPoints: kitPts * kitQty,
+        price: 0,
+        clientDiscountPct: 0,
+        wholesaleDiscountPct: 0,
+        finalClientPrice: 0,
+        cost: totalKitCost,
+        profit: 0
+    }];
 
-            const previousPaidByClientKey = {};
-            for (const co of prevClientOrders) {
-                const cKey = co.clientName.trim().toLowerCase();
-                const remainingItems = (co.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
-                const removedItems = (co.items || []).filter(it => isItemLinkedToKit(it, kitGroupId, originalCode));
-                const removedTotal = removedItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
-                const prevPaid = Number(co.paidAmount) || 0;
-                previousPaidByClientKey[cKey] = (previousPaidByClientKey[cKey] || 0) + prevPaid;
-
-                if (remainingItems.length === 0) {
-                    if (db) await db.collection('orders').doc(co.id).delete();
-                    else orders = orders.filter(x => x.id !== co.id);
-                } else {
-                    const remTotal = remainingItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
-                    const remProfit = remainingItems.reduce((s, it) => s + (Number(it.profit) || 0), 0);
-                    const adjPaid = Math.max(0, prevPaid - removedTotal);
-                    const updCo = {
-                        items: remainingItems,
-                        total: remTotal,
-                        totalProfit: remProfit,
-                        paidAmount: adjPaid,
-                        paymentStatus: adjPaid >= remTotal && remTotal > 0 ? 'Pagado' : (adjPaid > 0 ? 'Parcial' : 'Pendiente')
-                    };
-                    if (db) await db.collection('orders').doc(co.id).update(updCo);
-                    else {
-                        const idx = orders.findIndex(x => x.id === co.id);
-                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updCo });
-                    }
-                }
-            }
-
-            // 2. Construimos los nuevos ítems del kit (encabezado + stock + consumo personal)
-            const totalKitCost = kitPaidPerUnit * kitQty;
-            const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
-            const totalComponentUnits = comps.reduce((sum, c) => sum + c.qty * kitQty, 0) || 1;
-
-            const initialComponents = comps.map(c => {
-                const totalItemQty = c.qty * kitQty;
-                const assignedCost = totalKitCost * totalItemQty / totalComponentUnits;
-                const dest = c.destination || 'stock';
-                const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
-                const targetLabel = dest === 'client'
-                    ? c.clientName
-                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
-                return {
-                    name: c.name,
-                    initialQty: totalItemQty,
-                    remainingStockQty: dest === 'stock' ? totalItemQty : 0,
-                    soldQty: dest === 'client' ? totalItemQty : 0,
-                    personalQty: dest === 'personal' ? totalItemQty : 0,
-                    recoveredAmount: saleAmt,
-                    distributions: [{
-                        type: dest,
-                        target: targetLabel,
-                        qty: totalItemQty,
-                        amount: saleAmt,
-                        cost: assignedCost
-                    }]
-                };
-            });
-
-            const previousHeader = (kitOrder.items || []).find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, originalCode));
-            const priorMovements = [ ...(previousHeader?.kitMovementHistory || []), ...(previousHeader?.kitComponentsTracker || []).flatMap(c => (c.distributions || []).map(d => ({ ...d, product: c.name }))) ];
-            const newKitItems = [{
-                isOwnStock: false,
-                isKitHeaderOnly: true,
-                kitMovementHistory: priorMovements,
+    const clientGroups = {};
+    comps.forEach(c => {
+        const totalItemQty = c.qty * kitQty;
+        const dest = c.destination || 'stock';
+        if (dest === 'stock') {
+            newKitItems.push({
+                isOwnStock: true,
+                isPersonalUse: false,
                 isGift: false,
+                isReadyForImmediateDelivery: true,
+                fromKitCode: kitSku,
                 kitGroupId: activeGroupId,
-                kitComponentsTracker: initialComponents,
                 brand,
-                code: kitSku,
+                code: `KIT-${kitSku}`,
                 page: '',
-                name: `${kitName} (Kit distribuido)`,
-                qty: kitQty,
-                points: kitPts,
-                totalPoints: kitPts * kitQty,
-                price: 0,
+                name: c.name,
+                qty: totalItemQty,
+                points: 0,
+                totalPoints: 0,
+                price: c.suggestedPrice,
                 clientDiscountPct: 0,
                 wholesaleDiscountPct: 0,
                 finalClientPrice: 0,
-                cost: totalKitCost,
+                cost: 0,
                 profit: 0
-            }];
-
-            const clientGroups = {};
-            comps.forEach(c => {
-                const totalItemQty = c.qty * kitQty;
-                const dest = c.destination || 'stock';
-                if (dest === 'stock') {
-                    newKitItems.push({
-                        isOwnStock: true,
-                        isPersonalUse: false,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: 0,
-                        profit: 0
-                    });
-                } else if (dest === 'personal') {
-                    newKitItems.push({
-                        isOwnStock: false,
-                        isPersonalUse: true,
-                        isGift: false,
-                        isReadyForImmediateDelivery: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: 0,
-                        cost: totalKitCost * totalItemQty / totalComponentUnits,
-                        profit: 0
-                    });
-                } else if (dest === 'client') {
-                    const cKey = c.clientName.trim().toLowerCase();
-                    if (!clientGroups[cKey]) {
-                        clientGroups[cKey] = {
-                            clientName: c.clientName.trim(),
-                            items: [],
-                            paidAdd: 0
-                        };
-                    }
-                    const lineTotal = c.suggestedPrice * totalItemQty;
-                    clientGroups[cKey].items.push({
-                        isOwnStock: false,
-                        isPersonalUse: false,
-                        isGift: false,
-                        fromKitSale: true,
-                        fromKitCode: kitSku,
-                        kitGroupId: activeGroupId,
-                        brand,
-                        code: `KIT-${kitSku}`,
-                        page: '',
-                        name: c.name,
-                        qty: totalItemQty,
-                        points: 0,
-                        totalPoints: 0,
-                        price: c.suggestedPrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: 0,
-                        finalClientPrice: lineTotal,
-                        cost: 0,
-                        profit: 0
-                    });
-                    if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
-                }
             });
-
-            const unaffectedKitOrderItems = (kitOrder.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
-            const finalKitOrderItems = [...unaffectedKitOrderItems, ...newKitItems];
-
-            const kitOrderPayload = {
-                campaign,
-                items: finalKitOrderItems,
-                total: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
-                totalProfit: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
-                totalCost: finalKitOrderItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
-                totalPoints: finalKitOrderItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
-            };
-
-            if (db) {
-                await db.collection('orders').doc(orderId).update(kitOrderPayload);
-            } else {
-                const idx = orders.findIndex(x => x.id === orderId);
-                if (idx >= 0) orders[idx] = normalizeOrderData({ ...kitOrder, ...kitOrderPayload });
+        } else if (dest === 'personal') {
+            newKitItems.push({
+                isOwnStock: false,
+                isPersonalUse: true,
+                isGift: false,
+                isReadyForImmediateDelivery: true,
+                fromKitCode: kitSku,
+                kitGroupId: activeGroupId,
+                brand,
+                code: `KIT-${kitSku}`,
+                page: '',
+                name: c.name,
+                qty: totalItemQty,
+                points: 0,
+                totalPoints: 0,
+                price: c.suggestedPrice,
+                clientDiscountPct: 0,
+                wholesaleDiscountPct: 0,
+                finalClientPrice: 0,
+                cost: totalKitCost * totalItemQty / totalComponentUnits,
+                profit: 0
+            });
+        } else if (dest === 'client') {
+            const cKey = c.clientName.trim().toLowerCase();
+            if (!clientGroups[cKey]) {
+                clientGroups[cKey] = {
+                    clientName: c.clientName.trim(),
+                    items: [],
+                    paidAdd: 0
+                };
             }
-
-            // 3. Reaplicamos asignaciones a clientes de forma limpia
-            for (const grp of Object.values(clientGroups)) {
-                rememberClientEntry(grp.clientName, '');
-                const cKey = grp.clientName.toLowerCase();
-                const grpTotal = grp.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
-                const preservedPaid = previousPaidByClientKey[cKey] || 0;
-                const desiredPaid = grp.paidAdd > 0 ? Math.max(preservedPaid, grp.paidAdd) : preservedPaid;
-
-                const existingClientOrder = orders
-                    .map(normalizeOrderData)
-                    .find(o => !o.isPureOwnStock && !o.isPurePersonalUse && o.campaign === campaign && o.clientName.trim().toLowerCase() === cKey);
-
-                if (existingClientOrder) {
-                    const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
-                    const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
-                    const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + desiredPaid;
-                    const updPayload = {
-                        items: mergedItems,
-                        total: mergedTotal,
-                        paidAmount: mergedPaid,
-                        paymentStatus: mergedPaid >= mergedTotal && mergedTotal > 0 ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
-                    };
-                    if (db) await db.collection('orders').doc(existingClientOrder.id).update(updPayload);
-                    else {
-                        const idx = orders.findIndex(x => x.id === existingClientOrder.id);
-                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updPayload });
-                    }
-                } else {
-                    const clientOrderDoc = {
-                        campaign,
-                        clientName: grp.clientName,
-                        clientPhone: '',
-                        items: grp.items,
-                        isPureOwnStock: false,
-                        isPurePersonalUse: false,
-                        fromOwnStock: true,
-                        total: grpTotal,
-                        totalProfit: 0,
-                        totalCost: 0,
-                        totalPoints: 0,
-                        paidAmount: desiredPaid,
-                        paymentStatus: desiredPaid >= grpTotal && grpTotal > 0 ? 'Pagado' : (desiredPaid > 0 ? 'Parcial' : 'Pendiente'),
-                        lastPaymentMethod: desiredPaid > 0 ? 'Efectivo' : '-',
-                        paymentHistory: desiredPaid > 0 ? [{
-                            date: new Date().toISOString(),
-                            amount: desiredPaid,
-                            method: 'Efectivo'
-                        }] : []
-                    };
-                    if (db) {
-                        const ref = await db.collection('orders').add({
-                            ...clientOrderDoc,
-                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                        });
-                        orders.unshift(normalizeOrderData({ id: ref.id, ...clientOrderDoc }));
-                    } else {
-                        orders.unshift(normalizeOrderData({ id: 'local-edit-kit-' + Date.now() + Math.random(), ...clientOrderDoc }));
-                    }
-                }
-            }
-
-            rebuildAutocompleteLists();
-            if (!db) {
-                renderCampaigns();
-                renderCollections();
-                renderOwnStock();
-                renderModule5Dashboard();
-            }
-
-            bootstrap.Modal.getInstance(document.getElementById('editKitModal')).hide();
-            showToastMessage(`¡Kit ${kitSku} actualizado sin duplicar costos!`);
+            const lineTotal = c.suggestedPrice * totalItemQty;
+            clientGroups[cKey].items.push({
+                isOwnStock: false,
+                isPersonalUse: false,
+                isGift: false,
+                fromKitSale: true,
+                fromKitCode: kitSku,
+                kitGroupId: activeGroupId,
+                brand,
+                code: `KIT-${kitSku}`,
+                page: '',
+                name: c.name,
+                qty: totalItemQty,
+                points: 0,
+                totalPoints: 0,
+                price: c.suggestedPrice,
+                clientDiscountPct: 0,
+                wholesaleDiscountPct: 0,
+                finalClientPrice: lineTotal,
+                cost: 0,
+                profit: 0
+            });
+            if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
         }
+    });
+
+    const unaffectedKitOrderItems = (kitOrder.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
+    const finalKitOrderItems = [...unaffectedKitOrderItems, ...newKitItems];
+
+    const kitOrderPayload = {
+        campaign,
+        items: finalKitOrderItems,
+        total: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
+        totalProfit: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
+        totalCost: finalKitOrderItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
+        totalPoints: finalKitOrderItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
+    };
+
+    if (db) {
+        await db.collection('orders').doc(orderId).update(kitOrderPayload);
+    } else {
+        const idx = orders.findIndex(x => x.id === orderId);
+        if (idx >= 0) orders[idx] = normalizeOrderData({ ...kitOrder, ...kitOrderPayload });
+    }
+
+    // 3. Reaplicamos asignaciones a clientes de forma limpia
+    for (const grp of Object.values(clientGroups)) {
+        rememberClientEntry(grp.clientName, '');
+        const cKey = grp.clientName.toLowerCase();
+        const grpTotal = grp.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+        const preservedPaid = previousPaidByClientKey[cKey] || 0;
+        const desiredPaid = grp.paidAdd > 0 ? Math.max(preservedPaid, grp.paidAdd) : preservedPaid;
+
+        const existingClientOrder = orders
+            .map(normalizeOrderData)
+            .find(o => !o.isPureOwnStock && !o.isPurePersonalUse && o.campaign === campaign && o.clientName.trim().toLowerCase() === cKey);
+
+        if (existingClientOrder) {
+            const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
+            const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
+            const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + desiredPaid;
+            const updPayload = {
+                items: mergedItems,
+                total: mergedTotal,
+                paidAmount: mergedPaid,
+                paymentStatus: mergedPaid >= mergedTotal && mergedTotal > 0 ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
+            };
+            if (db) await db.collection('orders').doc(existingClientOrder.id).update(updPayload);
+            else {
+                const idx = orders.findIndex(x => x.id === existingClientOrder.id);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updPayload });
+            }
+        } else {
+            const clientOrderDoc = {
+                campaign,
+                clientName: grp.clientName,
+                clientPhone: '',
+                items: grp.items,
+                isPureOwnStock: false,
+                isPurePersonalUse: false,
+                fromOwnStock: true,
+                total: grpTotal,
+                totalProfit: 0,
+                totalCost: 0,
+                totalPoints: 0,
+                paidAmount: desiredPaid,
+                paymentStatus: desiredPaid >= grpTotal && grpTotal > 0 ? 'Pagado' : (desiredPaid > 0 ? 'Parcial' : 'Pendiente'),
+                lastPaymentMethod: desiredPaid > 0 ? 'Efectivo' : '-',
+                paymentHistory: desiredPaid > 0 ? [{
+                    date: new Date().toISOString(),
+                    amount: desiredPaid,
+                    method: 'Efectivo'
+                }] : []
+            };
+            if (db) {
+                const ref = await db.collection('orders').add({
+                    ...clientOrderDoc,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                orders.unshift(normalizeOrderData({ id: ref.id, ...clientOrderDoc }));
+            } else {
+                orders.unshift(normalizeOrderData({ id: 'local-edit-kit-' + Date.now() + Math.random(), ...clientOrderDoc }));
+            }
+        }
+    }
+
+    rebuildAutocompleteLists();
+    if (!db) {
+        renderCampaigns();
+        renderCollections();
+        renderOwnStock();
+        renderModule5Dashboard();
+    }
+
+    bootstrap.Modal.getInstance(document.getElementById('editKitModal')).hide();
+    showToastMessage(`¡Kit ${kitSku} actualizado sin duplicar costos!`);
+}
 
         const LOCAL_CANCELLED_KITS_KEY = 'catalogo_cancelled_kits_v1';
         let cancelledKitsHistory = [];
