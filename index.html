@@ -916,6 +916,7 @@
                         <div class="small text-muted">
                             <span class="me-2"><i class="bi bi-ticket-perforated"></i> Ticket</span>
                             <span class="me-2"><i class="bi bi-gift text-warning"></i> Cupón</span>
+                            <span class="me-2"><i class="bi bi-clock-history text-info"></i> Historial</span>
                             <span class="me-2"><i class="bi bi-bell text-warning"></i> Recordar</span>
                             <span class="me-2"><i class="bi bi-cash text-success"></i> Cobrar</span>
                             <span class="me-2"><i class="bi bi-pencil text-primary"></i> Editar</span>
@@ -956,6 +957,34 @@
                         <button class="btn btn-primary btn-sm fw-bold" onclick="goToQuickStockLoad()">
                             <i class="bi bi-plus-circle me-1"></i> Cargar Producto a Stock
                         </button>
+                    </div>
+                </div>
+
+                <!-- Kits desarmados activos en campaña (para poder cancelar/revertir el kit completo) -->
+                <div id="activeUnpackedKitsCard" class="card p-3 mb-4 border-warning border-opacity-50 d-none">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <h6 class="card-title mb-0 fw-bold text-dark">
+                                <i class="bi bi-boxes text-warning me-1"></i> Kits Cargados en Campaña y Desarmados en Stock
+                            </h6>
+                            <small class="text-muted">Al cancelar un kit se revierte de la campaña y se eliminan todos sus productos sueltos asociados sin dejar registros.</small>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Kit / SKU</th>
+                                    <th>Campaña</th>
+                                    <th class="text-center">Puntos</th>
+                                    <th>Costo Kit</th>
+                                    <th>Recuperado / Pendiente</th>
+                                    <th>Productos Asociados</th>
+                                    <th class="text-end">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activeUnpackedKitsTable"></tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -1252,13 +1281,13 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold small">Código del Kit (SKU)</label>
-                            <input type="text" id="kitSkuInput" class="form-control form-control-sm" value="283558">
+                            <input type="text" id="kitSkuInput" class="form-control form-control-sm" placeholder="Ej: 283558">
                         </div>
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Nombre del Kit</label>
-                            <input type="text" id="kitNameInput" class="form-control form-control-sm" value="Kit esenciales">
+                            <input type="text" id="kitNameInput" class="form-control form-control-sm" placeholder="Ej: Kit esenciales">
                         </div>
                         <div class="col-3 col-md-2">
                             <label class="form-label fw-bold small">Cant. Kits</label>
@@ -1266,16 +1295,16 @@
                         </div>
                         <div class="col-4 col-md-2">
                             <label class="form-label fw-bold small">Puntos Kit</label>
-                            <input type="number" id="kitPointsInput" class="form-control form-control-sm" value="50" min="0" oninput="recalcKitPreview()">
+                            <input type="number" id="kitPointsInput" class="form-control form-control-sm" value="0" min="0" oninput="recalcKitPreview()">
                         </div>
                         <div class="col-5 col-md-2">
                             <label class="form-label fw-bold small">Vos Pagás ($)</label>
-                            <input type="number" id="kitPaidInput" class="form-control form-control-sm" value="44250" step="0.01" oninput="recalcKitPreview()">
+                            <input type="number" id="kitPaidInput" class="form-control form-control-sm" placeholder="0.00" step="0.01" oninput="recalcKitPreview()">
                         </div>
                     </div>
 
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold small text-secondary">Productos incluidos en el kit (para vender por separado):</span>
+                        <span class="fw-bold small text-secondary">Productos incluidos en el kit (elegí el destino de cada unidad):</span>
                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addKitComponentRow()">
                             <i class="bi bi-plus"></i> Agregar Ítem
                         </button>
@@ -1284,14 +1313,94 @@
 
                     <div class="p-2 bg-light rounded border small d-flex flex-wrap justify-content-between gap-2">
                         <span>Inversión total (kits): <strong class="text-danger" id="kitPreviewCost">$0.00</strong></span>
-                        <span>Venta sugerida total (por kit): <strong class="text-success" id="kitPreviewSuggested">$0.00</strong></span>
+                        <span>Venta / recupero estimado: <strong class="text-success" id="kitPreviewSuggested">$0.00</strong></span>
                         <span>Puntos a sumar: <strong style="color:#7B3A1D;" id="kitPreviewPoints">0 pts</strong></span>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="button" class="btn btn-success fw-bold" onclick="confirmUnpackKitToStock()">
-                        <i class="bi bi-check2-circle me-1"></i> Cargar Kit y Pasar Productos a Mi Stock
+                        <i class="bi bi-check2-circle me-1"></i> Cargar Kit y Aplicar Distribución
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Modificar un Kit Ya Cargado -->
+    <div class="modal fade" id="editKitModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-pencil-square me-2 text-warning"></i>Modificar Kit Ya Cargado</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" id="editKitOrderId">
+                    <input type="hidden" id="editKitGroupId">
+                    <input type="hidden" id="editKitOriginalCode">
+
+                    <div class="alert alert-warning py-2 small mb-3">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        Al guardar los cambios del kit se actualizan su costo, puntos y distribución (stock, consumo personal o clientes) sin duplicar el costo mayorista. Si algún producto ya fue vendido o cobrado, se conserva su monto cobrado.
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Campaña</label>
+                            <select id="editKitCampaignSelect" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Marca</label>
+                            <select id="editKitBrandSelect" class="form-select form-select-sm">
+                                <option value="Natura">Natura 🌸</option>
+                                <option value="Avon">Avon 💄</option>
+                                <option value="Casa & Estilo">Casa & Estilo 🏠</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Código del Kit (SKU)</label>
+                            <input type="text" id="editKitSkuInput" class="form-control form-control-sm" oninput="recalcEditKitPreview()">
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">Nombre del Kit</label>
+                            <input type="text" id="editKitNameInput" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-3 col-md-2">
+                            <label class="form-label fw-bold small">Cant. Kits</label>
+                            <input type="number" id="editKitQtyInput" class="form-control form-control-sm" value="1" min="1" oninput="recalcEditKitPreview()">
+                        </div>
+                        <div class="col-4 col-md-2">
+                            <label class="form-label fw-bold small">Puntos Kit</label>
+                            <input type="number" id="editKitPointsInput" class="form-control form-control-sm" value="0" min="0" oninput="recalcEditKitPreview()">
+                        </div>
+                        <div class="col-5 col-md-2">
+                            <label class="form-label fw-bold small">Vos Pagás ($)</label>
+                            <input type="number" id="editKitPaidInput" class="form-control form-control-sm" step="0.01" oninput="recalcEditKitPreview()">
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold small text-secondary">Productos y destinos del kit (por unidad de kit):</span>
+                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addEditKitComponentRow()">
+                            <i class="bi bi-plus"></i> Agregar Ítem
+                        </button>
+                    </div>
+                    <div id="editKitComponentsList" class="vstack gap-2 mb-3"></div>
+
+                    <div class="p-2 bg-light rounded border small d-flex flex-wrap justify-content-between gap-2">
+                        <span>Inversión total (kits): <strong class="text-danger" id="editKitPreviewCost">$0.00</strong></span>
+                        <span>Venta / recupero estimado: <strong class="text-success" id="editKitPreviewSuggested">$0.00</strong></span>
+                        <span>Puntos a sumar: <strong style="color:#7B3A1D;" id="editKitPreviewPoints">0 pts</strong></span>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary fw-bold" onclick="saveEditedUnpackedKit()">
+                        <i class="bi bi-check2-circle me-1"></i> Guardar Cambios del Kit
                     </button>
                 </div>
             </div>
@@ -1555,6 +1664,48 @@
         </div>
     </div>
 
+    <!-- Modal Historial de Pagos del Cliente -->
+    <div class="modal fade" id="paymentHistoryModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-clock-history me-2 text-warning"></i>Historial de Pagos del Cliente</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
+                        <div>
+                            <div class="small text-muted">Cliente</div>
+                            <h5 id="histClientName" class="fw-bold mb-0">-</h5>
+                            <span id="histCampaignBadge" class="badge bg-secondary mt-1">-</span>
+                        </div>
+                        <div class="text-end small">
+                            <div>Total Pedido: <strong id="histTotalOrder">$0.00</strong></div>
+                            <div class="text-success">Total Abonado: <strong id="histTotalPaid">$0.00</strong></div>
+                            <div class="text-danger">Saldo Pendiente: <strong id="histRemainingBalance">$0.00</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Fecha y Hora</th>
+                                    <th>Medio de Pago</th>
+                                    <th class="text-end">Importe</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paymentHistoryTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Campaña -->
     <div class="modal fade" id="campaignModal" tabindex="-1">
         <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -1726,23 +1877,6 @@
         const LOCAL_CAMPAIGN_COLLAPSED_KEY = 'catalogo_campaign_collapsed_v1';
         const CAMPAIGN_MIN_POINTS = 85;
         const CAMPAIGN_IDEAL_POINTS = 110;
-
-        const DEFAULT_KIT_C17 = {
-            brand: 'Natura',
-            code: '283558',
-            name: 'Kit esenciales',
-            qty: 1,
-            points: 50,
-            paidTotal: 44250,
-            components: [
-                { name: 'Tododia body splash frambuesa y pimienta rosa 200 ml', qty: 1, suggestedPrice: 25900 },
-                { name: 'Tododia desodorante antitranspirante prebiótico roll on piel uniforme 70 ml', qty: 1, suggestedPrice: 7500 },
-                { name: 'Tododia acondicionador nutrición durazno y almendra 280 ml', qty: 1, suggestedPrice: 13000 },
-                { name: 'Tododia shampoo nutrición durazno y almendra 300 ml', qty: 1, suggestedPrice: 13000 },
-                { name: 'Erva Doce desodorante en crema 50 g', qty: 1, suggestedPrice: 7500 },
-                { name: 'Tododia crema nutritiva avellana y casis 400 ml', qty: 1, suggestedPrice: 23900 }
-            ]
-        };
 
         const ARGENTINA_HOLIDAYS = new Set([
             '2026-11-23',
@@ -2072,17 +2206,18 @@
                 const isPersonalUse = Boolean(item?.isPersonalUse);
                 const isKitHeaderOnly = Boolean(item?.isKitHeaderOnly);
                 const isUnpackedKitComponent = Boolean(item?.fromKitCode) || /^KIT-/i.test(String(item?.code || '').trim());
+                const isSoldFromKit = Boolean(item?.fromKitSale);
                 const isNonBillableItem = isOwnStock || isPersonalUse || isKitHeaderOnly;
                 const wholesaleDisc = isGift ? 100 : (Number(item?.wholesaleDiscountPct) || getWholesaleDiscountForBrand(brand));
 
+                // El costo queda asociado únicamente al kit completo (header/compra del kit) o a productos no provenientes de kit,
+                // evitando duplicar costos en componentes sueltos o ventas de un kit ya pagado en el kit.
                 const hasSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '';
-                const itemCost = isGift
+                const itemCost = (isUnpackedKitComponent || isSoldFromKit || isGift)
                     ? 0
-                    : (isUnpackedKitComponent
-                        ? 0
-                        : (hasSavedCost
-                            ? (Number(item.cost) || 0)
-                            : (basePrice * (1 - (wholesaleDisc / 100))) * qty));
+                    : (hasSavedCost
+                        ? (Number(item.cost) || 0)
+                        : ((basePrice * (1 - (wholesaleDisc / 100))) * qty));
 
                 const itemFinal = isNonBillableItem
                     ? 0
@@ -2092,9 +2227,11 @@
 
                 const itemProfit = isNonBillableItem
                     ? 0
-                    : (item?.profit !== undefined && Number(item.profit) !== 0
-                        ? Number(item.profit)
-                        : (itemFinal - itemCost));
+                    : (isSoldFromKit
+                        ? 0
+                        : (item?.profit !== undefined && Number(item.profit) !== 0
+                            ? Number(item.profit)
+                            : (itemFinal - itemCost)));
 
                 const itemPts = isKitHeaderOnly
                     ? (Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0)
@@ -2127,6 +2264,7 @@
 
             const totalPoints = Number(o.totalPoints ?? calcItems.points) || 0;
             const paidAmount = Number(o.paidAmount ?? o.paid ?? 0) || 0;
+            const paymentHistory = Array.isArray(o.paymentHistory) ? o.paymentHistory : [];
 
             return {
                 ...o,
@@ -2134,6 +2272,7 @@
                 clientName: o.clientName || o.client || (isPureOwnStock ? 'Stock Propio' : (isPurePersonalUse ? 'Consumo Personal' : 'Cliente')),
                 clientPhone: o.clientPhone || o.phone || '',
                 items,
+                paymentHistory,
                 isPureOwnStock,
                 isPurePersonalUse,
                 total,
@@ -2557,7 +2696,8 @@
                 document.getElementById('orderCampaignSelect'),
                 document.getElementById('filterCampaignSelect'),
                 document.getElementById('aiCampaignSelect'),
-                document.getElementById('kitCampaignSelect')
+                document.getElementById('kitCampaignSelect'),
+                document.getElementById('editKitCampaignSelect')
             ];
             selects.forEach(select => {
                 if (!select) return;
@@ -2973,16 +3113,16 @@
             if (activeOrFirst) {
                 document.getElementById('kitCampaignSelect').value = activeOrFirst.name;
             }
-            document.getElementById('kitBrandSelect').value = DEFAULT_KIT_C17.brand;
-            document.getElementById('kitSkuInput').value = DEFAULT_KIT_C17.code;
-            document.getElementById('kitNameInput').value = DEFAULT_KIT_C17.name;
-            document.getElementById('kitQtyInput').value = DEFAULT_KIT_C17.qty;
-            document.getElementById('kitPointsInput').value = DEFAULT_KIT_C17.points;
-            document.getElementById('kitPaidInput').value = DEFAULT_KIT_C17.paidTotal;
+            document.getElementById('kitBrandSelect').value = 'Natura';
+            document.getElementById('kitSkuInput').value = '';
+            document.getElementById('kitNameInput').value = '';
+            document.getElementById('kitQtyInput').value = '1';
+            document.getElementById('kitPointsInput').value = '0';
+            document.getElementById('kitPaidInput').value = '';
 
             const listEl = document.getElementById('kitComponentsList');
             listEl.innerHTML = '';
-            DEFAULT_KIT_C17.components.forEach(comp => addKitComponentRow(comp));
+            addKitComponentRow();
             recalcKitPreview();
             new bootstrap.Modal(document.getElementById('unpackKitModal')).show();
         }
@@ -2990,25 +3130,54 @@
         function addKitComponentRow(comp = {}) {
             const listEl = document.getElementById('kitComponentsList');
             const row = document.createElement('div');
-            row.className = 'row g-2 align-items-center kit-comp-row';
+            row.className = 'p-2 bg-light rounded border kit-comp-row';
+            const destType = comp.destination || 'stock';
             row.innerHTML = `
-                <div class="col-6 col-md-7">
-                    <input type="text" class="form-control form-control-sm comp-name" placeholder="Nombre del producto" value="${String(comp.name || '').replace(/"/g, '&quot;')}" oninput="recalcKitPreview()">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-5">
+                        <input type="text" class="form-control form-control-sm comp-name" placeholder="Nombre del producto" value="${String(comp.name || '').replace(/"/g, '&quot;')}" oninput="recalcKitPreview()">
+                    </div>
+                    <div class="col-4 col-md-2">
+                        <input type="number" class="form-control form-control-sm comp-qty" placeholder="Cant." value="${comp.qty || 1}" min="1" oninput="recalcKitPreview()">
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <select class="form-select form-select-sm comp-dest" onchange="toggleKitCompDestFields(this); recalcKitPreview();">
+                            <option value="stock" ${destType === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                            <option value="client" ${destType === 'client' ? 'selected' : ''}>👤 Cliente</option>
+                            <option value="personal" ${destType === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                        </select>
+                    </div>
+                    <div class="col-10 col-md-1">
+                        <input type="number" class="form-control form-control-sm comp-price" placeholder="$" title="Precio sugerido / venta" value="${comp.suggestedPrice || ''}" step="0.01" oninput="recalcKitPreview()">
+                    </div>
+                    <div class="col-2 col-md-1 text-end">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.kit-comp-row').remove(); recalcKitPreview();" title="Quitar">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="col-2">
-                    <input type="number" class="form-control form-control-sm comp-qty" placeholder="Cant." value="${comp.qty || 1}" min="1" oninput="recalcKitPreview()">
-                </div>
-                <div class="col-3 col-md-2">
-                    <input type="number" class="form-control form-control-sm comp-price" placeholder="Venta $" value="${comp.suggestedPrice || ''}" step="0.01" oninput="recalcKitPreview()">
-                </div>
-                <div class="col-1 text-end">
-                    <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.kit-comp-row').remove(); recalcKitPreview();" title="Quitar">
-                        <i class="bi bi-x-circle"></i>
-                    </button>
+                <div class="row g-2 mt-1 comp-client-extra ${destType === 'client' ? '' : 'd-none'}">
+                    <div class="col-7">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm comp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-5">
+                        <div class="form-check form-switch pt-1 mb-0">
+                            <input class="form-check-input comp-client-paid" type="checkbox" ${comp.markPaid ? 'checked' : ''}>
+                            <label class="form-check-label small">Cobrado</label>
+                        </div>
+                    </div>
                 </div>
             `;
             listEl.appendChild(row);
             recalcKitPreview();
+        }
+
+        function toggleKitCompDestFields(selectEl) {
+            const row = selectEl.closest('.kit-comp-row');
+            const extra = row?.querySelector('.comp-client-extra');
+            if (!extra) return;
+            if (selectEl.value === 'client') extra.classList.remove('d-none');
+            else extra.classList.add('d-none');
         }
 
         function getKitComponentsFromModal() {
@@ -3016,7 +3185,10 @@
             return rows.map(r => ({
                 name: r.querySelector('.comp-name').value.trim(),
                 qty: Math.max(1, parseInt(r.querySelector('.comp-qty').value, 10) || 1),
-                suggestedPrice: parseFloat(r.querySelector('.comp-price').value) || 0
+                destination: r.querySelector('.comp-dest')?.value || 'stock',
+                suggestedPrice: parseFloat(r.querySelector('.comp-price').value) || 0,
+                clientName: r.querySelector('.comp-client-name')?.value.trim() || '',
+                markPaid: Boolean(r.querySelector('.comp-client-paid')?.checked)
             })).filter(c => c.name);
         }
 
@@ -3026,9 +3198,9 @@
             const kitPaid = parseFloat(document.getElementById('kitPaidInput').value) || 0;
             const comps = getKitComponentsFromModal();
 
-            const totalSuggestedPerKit = comps.reduce((acc, c) => acc + (c.suggestedPrice * c.qty), 0);
+            const totalSuggestedPerKit = comps.reduce((acc, c) => acc + (c.destination === 'personal' ? 0 : (c.suggestedPrice * c.qty)), 0);
             document.getElementById('kitPreviewCost').textContent = `$${(kitPaid * kitQty).toFixed(2)}`;
-            document.getElementById('kitPreviewSuggested').textContent = `$${totalSuggestedPerKit.toFixed(2)}`;
+            document.getElementById('kitPreviewSuggested').textContent = `$${(totalSuggestedPerKit * kitQty).toFixed(2)}`;
             document.getElementById('kitPreviewPoints').textContent = `${kitPts * kitQty} pts`;
         }
 
@@ -3047,17 +3219,50 @@
                 return;
             }
 
-            const totalSuggestedPerKit = comps.reduce((acc, c) => acc + (c.suggestedPrice * c.qty), 0);
+            const missingClient = comps.find(c => c.destination === 'client' && !c.clientName);
+            if (missingClient) {
+                showToastMessage(`Indicá el nombre del cliente para "${missingClient.name}".`, 'warning');
+                return;
+            }
+
             const totalKitCost = kitPaidPerUnit * kitQty;
+            const kitGroupId = `kit_${kitSku}_${Date.now()}`;
+
+            const initialComponents = comps.map(c => {
+                const totalItemQty = c.qty * kitQty;
+                const dest = c.destination || 'stock';
+                const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
+                const targetLabel = dest === 'client'
+                    ? c.clientName
+                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
+
+                return {
+                    name: c.name,
+                    initialQty: totalItemQty,
+                    remainingStockQty: dest === 'stock' ? totalItemQty : 0,
+                    soldQty: dest === 'client' ? totalItemQty : 0,
+                    personalQty: dest === 'personal' ? totalItemQty : 0,
+                    recoveredAmount: saleAmt,
+                    distributions: [{
+                        type: dest,
+                        target: targetLabel,
+                        qty: totalItemQty,
+                        amount: saleAmt,
+                        date: new Date().toISOString()
+                    }]
+                };
+            });
 
             const itemsToSave = [{
                 isOwnStock: false,
                 isKitHeaderOnly: true,
                 isGift: false,
+                kitGroupId,
+                kitComponentsTracker: initialComponents,
                 brand,
                 code: kitSku,
                 page: '',
-                name: `${kitName} (Kit para desarmar)`,
+                name: `${kitName} (Kit distribuido)`,
                 qty: kitQty,
                 points: kitPts,
                 totalPoints: kitPts * kitQty,
@@ -3069,55 +3274,705 @@
                 profit: 0
             }];
 
-            comps.forEach(c => {
-                const lineSuggestedPerKit = c.suggestedPrice * c.qty;
-                const propCostPerKit = totalSuggestedPerKit > 0
-                    ? (kitPaidPerUnit * (lineSuggestedPerKit / totalSuggestedPerKit))
-                    : (kitPaidPerUnit / comps.length);
-                const totalItemQty = c.qty * kitQty;
-                const totalItemCost = propCostPerKit * kitQty;
+            const clientGroups = {};
 
-                itemsToSave.push({
-                    isOwnStock: true,
-                    isGift: false,
-                    isReadyForImmediateDelivery: true,
-                    fromKitCode: kitSku,
-                    brand,
-                    code: `KIT-${kitSku}`,
-                    page: '',
-                    name: c.name,
-                    qty: totalItemQty,
-                    points: 0,
-                    totalPoints: 0,
-                    price: c.suggestedPrice,
-                    clientDiscountPct: 0,
-                    wholesaleDiscountPct: 0,
-                    finalClientPrice: 0,
-                    cost: totalItemCost,
-                    profit: 0
-                });
+            comps.forEach(c => {
+                const totalItemQty = c.qty * kitQty;
+                const dest = c.destination || 'stock';
+
+                if (dest === 'stock') {
+                    itemsToSave.push({
+                        isOwnStock: true,
+                        isPersonalUse: false,
+                        isGift: false,
+                        isReadyForImmediateDelivery: true,
+                        fromKitCode: kitSku,
+                        kitGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: 0,
+                        cost: 0,
+                        profit: 0
+                    });
+                } else if (dest === 'personal') {
+                    itemsToSave.push({
+                        isOwnStock: false,
+                        isPersonalUse: true,
+                        isGift: false,
+                        isReadyForImmediateDelivery: true,
+                        fromKitCode: kitSku,
+                        kitGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: 0,
+                        cost: 0,
+                        profit: 0
+                    });
+                } else if (dest === 'client') {
+                    const cKey = c.clientName.trim().toLowerCase();
+                    if (!clientGroups[cKey]) {
+                        clientGroups[cKey] = {
+                            clientName: c.clientName.trim(),
+                            items: [],
+                            paidAdd: 0
+                        };
+                    }
+                    const lineTotal = c.suggestedPrice * totalItemQty;
+                    clientGroups[cKey].items.push({
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        isGift: false,
+                        fromKitSale: true,
+                        fromKitCode: kitSku,
+                        kitGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: lineTotal,
+                        cost: 0,
+                        profit: 0
+                    });
+                    if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
+                }
             });
+
+            const newKitDoc = {
+                campaign,
+                clientName: 'Stock Propio',
+                clientPhone: '',
+                items: itemsToSave,
+                isPureOwnStock: true,
+                total: 0,
+                totalProfit: 0,
+                totalCost: totalKitCost,
+                totalPoints: kitPts * kitQty,
+                paidAmount: 0,
+                paymentStatus: 'Stock Propio',
+                lastPaymentMethod: '-'
+            };
 
             if (db) {
                 await db.collection('orders').add({
-                    campaign,
-                    clientName: 'Stock Propio',
-                    clientPhone: '',
-                    items: itemsToSave,
-                    isPureOwnStock: true,
-                    total: 0,
-                    totalProfit: 0,
-                    totalCost: totalKitCost,
-                    totalPoints: kitPts * kitQty,
-                    paidAmount: 0,
-                    paymentStatus: 'Stock Propio',
-                    lastPaymentMethod: '-',
+                    ...newKitDoc,
                     timestamp: firebase.firestore.FieldValue.serverTimestamp()
                 });
+            } else {
+                orders.unshift(normalizeOrderData({ id: 'local-' + Date.now(), ...newKitDoc }));
+            }
+
+            // Crear o anexar pedidos de los componentes asignados directamente a clientes (con costo $0 para no duplicar el costo del kit)
+            for (const grp of Object.values(clientGroups)) {
+                rememberClientEntry(grp.clientName, '');
+                const grpTotal = grp.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                const existingClientOrder = orders
+                    .map(normalizeOrderData)
+                    .find(o => !o.isPureOwnStock && !o.isPurePersonalUse && o.campaign === campaign && o.clientName.trim().toLowerCase() === grp.clientName.toLowerCase());
+
+                if (existingClientOrder) {
+                    const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
+                    const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
+                    const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + grp.paidAdd;
+                    const updPayload = {
+                        items: mergedItems,
+                        total: mergedTotal,
+                        paidAmount: mergedPaid,
+                        paymentStatus: mergedPaid >= mergedTotal ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
+                    };
+                    if (db) {
+                        await db.collection('orders').doc(existingClientOrder.id).update(updPayload);
+                    } else {
+                        const idx = orders.findIndex(o => o.id === existingClientOrder.id);
+                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updPayload });
+                    }
+                } else {
+                    const clientOrderDoc = {
+                        campaign,
+                        clientName: grp.clientName,
+                        clientPhone: '',
+                        items: grp.items,
+                        isPureOwnStock: false,
+                        isPurePersonalUse: false,
+                        fromOwnStock: true,
+                        total: grpTotal,
+                        totalProfit: 0,
+                        totalCost: 0,
+                        totalPoints: 0,
+                        paidAmount: grp.paidAdd,
+                        paymentStatus: grp.paidAdd >= grpTotal && grpTotal > 0 ? 'Pagado' : (grp.paidAdd > 0 ? 'Parcial' : 'Pendiente'),
+                        lastPaymentMethod: grp.paidAdd > 0 ? 'Efectivo' : '-',
+                        paymentHistory: grp.paidAdd > 0 ? [{
+                            date: new Date().toISOString(),
+                            amount: grp.paidAdd,
+                            method: 'Efectivo'
+                        }] : []
+                    };
+                    if (db) {
+                        await db.collection('orders').add({
+                            ...clientOrderDoc,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    } else {
+                        orders.unshift(normalizeOrderData({ id: 'local-kit-client-' + Date.now() + Math.random(), ...clientOrderDoc }));
+                    }
+                }
+            }
+
+            rebuildAutocompleteLists();
+            if (!db) {
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
             }
 
             bootstrap.Modal.getInstance(document.getElementById('unpackKitModal')).hide();
-            showToastMessage(`¡Kit ${kitSku} sumado a ${campaign} y ${comps.length} productos pasados a Mi Stock!`);
+            showToastMessage(`¡Kit ${kitSku} cargado en ${campaign} y distribuido según tu selección!`);
+        }
+
+        function isItemLinkedToKit(item, kitGroupId, kitCode) {
+            if (!item) return false;
+            if (kitGroupId && item.kitGroupId === kitGroupId) return true;
+            if (!kitGroupId && kitCode) {
+                const cleanCode = String(kitCode).trim().toLowerCase();
+                if (item.isKitHeaderOnly && String(item.code || '').trim().toLowerCase() === cleanCode) return true;
+                if (String(item.fromKitCode || '').trim().toLowerCase() === cleanCode) return true;
+                if (String(item.code || '').trim().toLowerCase() === `kit-${cleanCode}`) return true;
+            }
+            return false;
+        }
+
+        function addEditKitComponentRow(comp = {}) {
+            const listEl = document.getElementById('editKitComponentsList');
+            if (!listEl) return;
+            const row = document.createElement('div');
+            row.className = 'p-2 bg-light rounded border edit-kit-comp-row';
+            const destType = comp.destination || 'stock';
+            row.innerHTML = `
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-5">
+                        <input type="text" class="form-control form-control-sm ecomp-name" placeholder="Nombre del producto" value="${String(comp.name || '').replace(/"/g, '&quot;')}" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-4 col-md-2">
+                        <input type="number" class="form-control form-control-sm ecomp-qty" placeholder="Cant." value="${comp.qty || 1}" min="1" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <select class="form-select form-select-sm ecomp-dest" onchange="toggleEditKitCompDestFields(this); recalcEditKitPreview();">
+                            <option value="stock" ${destType === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                            <option value="client" ${destType === 'client' ? 'selected' : ''}>👤 Cliente</option>
+                            <option value="personal" ${destType === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                        </select>
+                    </div>
+                    <div class="col-10 col-md-1">
+                        <input type="number" class="form-control form-control-sm ecomp-price" placeholder="$" title="Precio sugerido / venta" value="${comp.suggestedPrice || ''}" step="0.01" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-2 col-md-1 text-end">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.edit-kit-comp-row').remove(); recalcEditKitPreview();" title="Quitar">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="row g-2 mt-1 ecomp-client-extra ${destType === 'client' ? '' : 'd-none'}">
+                    <div class="col-7">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm ecomp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-5">
+                        <div class="form-check form-switch pt-1 mb-0">
+                            <input class="form-check-input ecomp-client-paid" type="checkbox" ${comp.markPaid ? 'checked' : ''}>
+                            <label class="form-check-label small">Cobrado</label>
+                        </div>
+                    </div>
+                </div>
+            `;
+            listEl.appendChild(row);
+            recalcEditKitPreview();
+        }
+
+        function toggleEditKitCompDestFields(selectEl) {
+            const row = selectEl.closest('.edit-kit-comp-row');
+            const extra = row?.querySelector('.ecomp-client-extra');
+            if (!extra) return;
+            if (selectEl.value === 'client') extra.classList.remove('d-none');
+            else extra.classList.add('d-none');
+        }
+
+        function getEditKitComponentsFromModal() {
+            const rows = Array.from(document.querySelectorAll('#editKitComponentsList .edit-kit-comp-row'));
+            return rows.map(r => ({
+                name: r.querySelector('.ecomp-name').value.trim(),
+                qty: Math.max(1, parseInt(r.querySelector('.ecomp-qty').value, 10) || 1),
+                destination: r.querySelector('.ecomp-dest')?.value || 'stock',
+                suggestedPrice: parseFloat(r.querySelector('.ecomp-price').value) || 0,
+                clientName: r.querySelector('.ecomp-client-name')?.value.trim() || '',
+                markPaid: Boolean(r.querySelector('.ecomp-client-paid')?.checked)
+            })).filter(c => c.name);
+        }
+
+        function recalcEditKitPreview() {
+            const kitQty = Math.max(1, parseInt(document.getElementById('editKitQtyInput').value, 10) || 1);
+            const kitPts = Math.max(0, parseInt(document.getElementById('editKitPointsInput').value, 10) || 0);
+            const kitPaid = parseFloat(document.getElementById('editKitPaidInput').value) || 0;
+            const comps = getEditKitComponentsFromModal();
+
+            const totalSuggestedPerKit = comps.reduce((acc, c) => acc + (c.destination === 'personal' ? 0 : (c.suggestedPrice * c.qty)), 0);
+            document.getElementById('editKitPreviewCost').textContent = `$${(kitPaid * kitQty).toFixed(2)}`;
+            document.getElementById('editKitPreviewSuggested').textContent = `$${(totalSuggestedPerKit * kitQty).toFixed(2)}`;
+            document.getElementById('editKitPreviewPoints').textContent = `${kitPts * kitQty} pts`;
+        }
+
+        function openEditUnpackedKitModal(orderId, kitGroupId, kitCode) {
+            updateCampaignSelects();
+            const targetOrder = orders.find(o => o.id === orderId);
+            if (!targetOrder || !Array.isArray(targetOrder.items)) return;
+
+            const headerItem = targetOrder.items.find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, kitCode));
+            if (!headerItem) return;
+
+            const kitQty = Math.max(1, parseInt(headerItem.qty, 10) || 1);
+            const totalKitCost = Number(headerItem.cost) || 0;
+            const paidPerKit = totalKitCost / kitQty;
+
+            document.getElementById('editKitOrderId').value = orderId;
+            document.getElementById('editKitGroupId').value = headerItem.kitGroupId || kitGroupId || '';
+            document.getElementById('editKitOriginalCode').value = headerItem.code || kitCode || '';
+            document.getElementById('editKitCampaignSelect').value = targetOrder.campaign || '';
+            document.getElementById('editKitBrandSelect').value = headerItem.brand || 'Natura';
+            document.getElementById('editKitSkuInput').value = headerItem.code || '';
+            document.getElementById('editKitNameInput').value = String(headerItem.name || 'Kit').replace(/\s*\(Kit distribuido\)\s*$/i, '');
+            document.getElementById('editKitQtyInput').value = String(kitQty);
+            document.getElementById('editKitPointsInput').value = String(Math.max(0, parseInt(headerItem.points, 10) || 0));
+            document.getElementById('editKitPaidInput').value = paidPerKit > 0 ? String(Number(paidPerKit.toFixed(2))) : '';
+
+            const listEl = document.getElementById('editKitComponentsList');
+            listEl.innerHTML = '';
+
+            // Reconstruimos componentes desde los ítems actuales vinculados al kit
+            const linkedItems = targetOrder.items.filter(it => !it.isKitHeaderOnly && isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode));
+            const linkedClientOrders = orders
+                .map(normalizeOrderData)
+                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode)));
+
+            const reconstructed = [];
+            linkedItems.forEach(it => {
+                const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                reconstructed.push({
+                    name: it.name,
+                    qty: perKitQ,
+                    destination: it.isPersonalUse ? 'personal' : 'stock',
+                    suggestedPrice: Number(it.price) || 0,
+                    clientName: '',
+                    markPaid: false
+                });
+            });
+
+            linkedClientOrders.forEach(co => {
+                (co.items || []).filter(it => isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode)).forEach(it => {
+                    const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                    const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                    const isPaid = (Number(co.paidAmount) || 0) >= (Number(co.total) || 0) && (Number(co.total) || 0) > 0;
+                    reconstructed.push({
+                        name: it.name,
+                        qty: perKitQ,
+                        destination: 'client',
+                        suggestedPrice: Number(it.price) || 0,
+                        clientName: co.clientName,
+                        markPaid: isPaid
+                    });
+                });
+            });
+
+            if (reconstructed.length === 0 && Array.isArray(headerItem.kitComponentsTracker)) {
+                headerItem.kitComponentsTracker.forEach(tr => {
+                    const perKitQ = Math.max(1, Math.round((Number(tr.initialQty) || 1) / kitQty));
+                    const lastDist = Array.isArray(tr.distributions) && tr.distributions.length ? tr.distributions[tr.distributions.length - 1] : null;
+                    reconstructed.push({
+                        name: tr.name,
+                        qty: perKitQ,
+                        destination: lastDist?.type || 'stock',
+                        suggestedPrice: 0,
+                        clientName: lastDist?.type === 'client' ? (lastDist?.target || '') : '',
+                        markPaid: false
+                    });
+                });
+            }
+
+            if (reconstructed.length === 0) addEditKitComponentRow();
+            else reconstructed.forEach(c => addEditKitComponentRow(c));
+
+            recalcEditKitPreview();
+            new bootstrap.Modal(document.getElementById('editKitModal')).show();
+        }
+
+        async function saveEditedUnpackedKit() {
+            const orderId = document.getElementById('editKitOrderId').value;
+            const kitGroupId = document.getElementById('editKitGroupId').value;
+            const originalCode = document.getElementById('editKitOriginalCode').value;
+
+            const campaign = document.getElementById('editKitCampaignSelect').value;
+            const brand = document.getElementById('editKitBrandSelect').value || 'Natura';
+            const kitSku = document.getElementById('editKitSkuInput').value.trim();
+            const kitName = document.getElementById('editKitNameInput').value.trim() || 'Kit';
+            const kitQty = Math.max(1, parseInt(document.getElementById('editKitQtyInput').value, 10) || 1);
+            const kitPts = Math.max(0, parseInt(document.getElementById('editKitPointsInput').value, 10) || 0);
+            const kitPaidPerUnit = parseFloat(document.getElementById('editKitPaidInput').value) || 0;
+            const comps = getEditKitComponentsFromModal();
+
+            if (!campaign || !kitSku || comps.length === 0) {
+                showToastMessage('Completá la campaña, el código del kit y al menos un producto.', 'warning');
+                return;
+            }
+
+            const missingClient = comps.find(c => c.destination === 'client' && !c.clientName);
+            if (missingClient) {
+                showToastMessage(`Indicá el nombre del cliente para "${missingClient.name}".`, 'warning');
+                return;
+            }
+
+            const kitOrder = orders.find(o => o.id === orderId);
+            if (!kitOrder) return;
+
+            // 1. Limpiamos ítems anteriores vinculados al kit en pedidos de clientes y preservamos lo ya cobrado si aplica
+            const prevClientOrders = orders
+                .map(normalizeOrderData)
+                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, kitGroupId, originalCode)));
+
+            const previousPaidByClientKey = {};
+            for (const co of prevClientOrders) {
+                const cKey = co.clientName.trim().toLowerCase();
+                const remainingItems = (co.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
+                const removedItems = (co.items || []).filter(it => isItemLinkedToKit(it, kitGroupId, originalCode));
+                const removedTotal = removedItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                const prevPaid = Number(co.paidAmount) || 0;
+                previousPaidByClientKey[cKey] = (previousPaidByClientKey[cKey] || 0) + prevPaid;
+
+                if (remainingItems.length === 0) {
+                    if (db) await db.collection('orders').doc(co.id).delete();
+                    else orders = orders.filter(x => x.id !== co.id);
+                } else {
+                    const remTotal = remainingItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                    const remProfit = remainingItems.reduce((s, it) => s + (Number(it.profit) || 0), 0);
+                    const adjPaid = Math.max(0, prevPaid - removedTotal);
+                    const updCo = {
+                        items: remainingItems,
+                        total: remTotal,
+                        totalProfit: remProfit,
+                        paidAmount: adjPaid,
+                        paymentStatus: adjPaid >= remTotal && remTotal > 0 ? 'Pagado' : (adjPaid > 0 ? 'Parcial' : 'Pendiente')
+                    };
+                    if (db) await db.collection('orders').doc(co.id).update(updCo);
+                    else {
+                        const idx = orders.findIndex(x => x.id === co.id);
+                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updCo });
+                    }
+                }
+            }
+
+            // 2. Construimos los nuevos ítems del kit (encabezado + stock + consumo personal)
+            const totalKitCost = kitPaidPerUnit * kitQty;
+            const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
+
+            const initialComponents = comps.map(c => {
+                const totalItemQty = c.qty * kitQty;
+                const dest = c.destination || 'stock';
+                const saleAmt = dest === 'client' ? (c.suggestedPrice * totalItemQty) : 0;
+                const targetLabel = dest === 'client'
+                    ? c.clientName
+                    : (dest === 'personal' ? 'Consumo Personal' : 'Stock Propio');
+                return {
+                    name: c.name,
+                    initialQty: totalItemQty,
+                    remainingStockQty: dest === 'stock' ? totalItemQty : 0,
+                    soldQty: dest === 'client' ? totalItemQty : 0,
+                    personalQty: dest === 'personal' ? totalItemQty : 0,
+                    recoveredAmount: saleAmt,
+                    distributions: [{
+                        type: dest,
+                        target: targetLabel,
+                        qty: totalItemQty,
+                        amount: saleAmt,
+                        date: new Date().toISOString()
+                    }]
+                };
+            });
+
+            const newKitItems = [{
+                isOwnStock: false,
+                isKitHeaderOnly: true,
+                isGift: false,
+                kitGroupId: activeGroupId,
+                kitComponentsTracker: initialComponents,
+                brand,
+                code: kitSku,
+                page: '',
+                name: `${kitName} (Kit distribuido)`,
+                qty: kitQty,
+                points: kitPts,
+                totalPoints: kitPts * kitQty,
+                price: 0,
+                clientDiscountPct: 0,
+                wholesaleDiscountPct: 0,
+                finalClientPrice: 0,
+                cost: totalKitCost,
+                profit: 0
+            }];
+
+            const clientGroups = {};
+            comps.forEach(c => {
+                const totalItemQty = c.qty * kitQty;
+                const dest = c.destination || 'stock';
+                if (dest === 'stock') {
+                    newKitItems.push({
+                        isOwnStock: true,
+                        isPersonalUse: false,
+                        isGift: false,
+                        isReadyForImmediateDelivery: true,
+                        fromKitCode: kitSku,
+                        kitGroupId: activeGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: 0,
+                        cost: 0,
+                        profit: 0
+                    });
+                } else if (dest === 'personal') {
+                    newKitItems.push({
+                        isOwnStock: false,
+                        isPersonalUse: true,
+                        isGift: false,
+                        isReadyForImmediateDelivery: true,
+                        fromKitCode: kitSku,
+                        kitGroupId: activeGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: 0,
+                        cost: 0,
+                        profit: 0
+                    });
+                } else if (dest === 'client') {
+                    const cKey = c.clientName.trim().toLowerCase();
+                    if (!clientGroups[cKey]) {
+                        clientGroups[cKey] = {
+                            clientName: c.clientName.trim(),
+                            items: [],
+                            paidAdd: 0
+                        };
+                    }
+                    const lineTotal = c.suggestedPrice * totalItemQty;
+                    clientGroups[cKey].items.push({
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        isGift: false,
+                        fromKitSale: true,
+                        fromKitCode: kitSku,
+                        kitGroupId: activeGroupId,
+                        brand,
+                        code: `KIT-${kitSku}`,
+                        page: '',
+                        name: c.name,
+                        qty: totalItemQty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: c.suggestedPrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: 0,
+                        finalClientPrice: lineTotal,
+                        cost: 0,
+                        profit: 0
+                    });
+                    if (c.markPaid) clientGroups[cKey].paidAdd += lineTotal;
+                }
+            });
+
+            const unaffectedKitOrderItems = (kitOrder.items || []).filter(it => !isItemLinkedToKit(it, kitGroupId, originalCode));
+            const finalKitOrderItems = [...unaffectedKitOrderItems, ...newKitItems];
+
+            const kitOrderPayload = {
+                campaign,
+                items: finalKitOrderItems,
+                total: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
+                totalProfit: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
+                totalCost: finalKitOrderItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
+                totalPoints: finalKitOrderItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update(kitOrderPayload);
+            } else {
+                const idx = orders.findIndex(x => x.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...kitOrder, ...kitOrderPayload });
+            }
+
+            // 3. Reaplicamos asignaciones a clientes de forma limpia
+            for (const grp of Object.values(clientGroups)) {
+                rememberClientEntry(grp.clientName, '');
+                const cKey = grp.clientName.toLowerCase();
+                const grpTotal = grp.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                const preservedPaid = previousPaidByClientKey[cKey] || 0;
+                const desiredPaid = grp.paidAdd > 0 ? Math.max(preservedPaid, grp.paidAdd) : preservedPaid;
+
+                const existingClientOrder = orders
+                    .map(normalizeOrderData)
+                    .find(o => !o.isPureOwnStock && !o.isPurePersonalUse && o.campaign === campaign && o.clientName.trim().toLowerCase() === cKey);
+
+                if (existingClientOrder) {
+                    const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
+                    const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
+                    const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + desiredPaid;
+                    const updPayload = {
+                        items: mergedItems,
+                        total: mergedTotal,
+                        paidAmount: mergedPaid,
+                        paymentStatus: mergedPaid >= mergedTotal && mergedTotal > 0 ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
+                    };
+                    if (db) await db.collection('orders').doc(existingClientOrder.id).update(updPayload);
+                    else {
+                        const idx = orders.findIndex(x => x.id === existingClientOrder.id);
+                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...updPayload });
+                    }
+                } else {
+                    const clientOrderDoc = {
+                        campaign,
+                        clientName: grp.clientName,
+                        clientPhone: '',
+                        items: grp.items,
+                        isPureOwnStock: false,
+                        isPurePersonalUse: false,
+                        fromOwnStock: true,
+                        total: grpTotal,
+                        totalProfit: 0,
+                        totalCost: 0,
+                        totalPoints: 0,
+                        paidAmount: desiredPaid,
+                        paymentStatus: desiredPaid >= grpTotal && grpTotal > 0 ? 'Pagado' : (desiredPaid > 0 ? 'Parcial' : 'Pendiente'),
+                        lastPaymentMethod: desiredPaid > 0 ? 'Efectivo' : '-',
+                        paymentHistory: desiredPaid > 0 ? [{
+                            date: new Date().toISOString(),
+                            amount: desiredPaid,
+                            method: 'Efectivo'
+                        }] : []
+                    };
+                    if (db) {
+                        const ref = await db.collection('orders').add({
+                            ...clientOrderDoc,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        orders.unshift(normalizeOrderData({ id: ref.id, ...clientOrderDoc }));
+                    } else {
+                        orders.unshift(normalizeOrderData({ id: 'local-edit-kit-' + Date.now() + Math.random(), ...clientOrderDoc }));
+                    }
+                }
+            }
+
+            rebuildAutocompleteLists();
+            if (!db) {
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+
+            bootstrap.Modal.getInstance(document.getElementById('editKitModal')).hide();
+            showToastMessage(`¡Kit ${kitSku} actualizado sin duplicar costos!`);
+        }
+
+        async function cancelUnpackedKit(orderId, kitGroupId, kitCode) {
+            const targetOrder = orders.find(o => o.id === orderId);
+            if (!targetOrder || !Array.isArray(targetOrder.items)) return;
+
+            const isMatchingKitItem = (it) => {
+                if (kitGroupId && it.kitGroupId === kitGroupId) return true;
+                if (!kitGroupId && kitCode) {
+                    const cleanCode = String(kitCode).trim();
+                    if (it.isKitHeaderOnly && String(it.code || '').trim() === cleanCode) return true;
+                    if (String(it.fromKitCode || '').trim() === cleanCode) return true;
+                    if (String(it.code || '').trim().toUpperCase() === `KIT-${cleanCode.toUpperCase()}`) return true;
+                }
+                return false;
+            };
+
+            const remainingItems = targetOrder.items.filter(it => !isMatchingKitItem(it));
+
+            if (remainingItems.length === 0) {
+                if (db) {
+                    await db.collection('orders').doc(orderId).delete();
+                } else {
+                    orders = orders.filter(o => o.id !== orderId);
+                    renderCampaigns();
+                    renderCollections();
+                    renderOwnStock();
+                    renderModule5Dashboard();
+                }
+                showToastMessage('¡Kit cancelado y todos sus productos asociados eliminados!', 'secondary');
+                return;
+            }
+
+            const updatedTotal = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+            const updatedProfit = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+            const updatedCost = remainingItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+            const updatedPoints = remainingItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+            const isAllStock = remainingItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
+            const isAllPersonalUse = remainingItems.every(i => i.isPersonalUse);
+
+            const payload = {
+                items: remainingItems,
+                isPureOwnStock: isAllStock,
+                isPurePersonalUse: isAllPersonalUse,
+                total: updatedTotal,
+                totalProfit: updatedProfit,
+                totalCost: updatedCost,
+                totalPoints: updatedPoints
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update(payload);
+            } else {
+                const idx = orders.findIndex(o => o.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...targetOrder, ...payload });
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+            showToastMessage('¡Kit cancelado y todos sus productos asociados eliminados!', 'secondary');
         }
 
         function resetItemFormFields() {
@@ -3494,8 +4349,33 @@
             const stockOrder = orders.find(o => o.id === orderId);
             if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
 
+            const targetItem = stockOrder.items[itemIndex];
             const updatedItems = [...stockOrder.items];
             updatedItems.splice(itemIndex, 1);
+
+            // Si el ítem pertenecía a un kit desarmado y ya no quedan otros componentes de ese kit,
+            // también quitamos el encabezado del kit para que no queden puntos o costos huérfanos en la campaña.
+            const parentKitGroupId = targetItem.kitGroupId || '';
+            const parentKitCode = String(targetItem.fromKitCode || '').trim();
+            if (parentKitGroupId || parentKitCode) {
+                const hasMoreSiblings = updatedItems.some(it =>
+                    !it.isKitHeaderOnly && (
+                        (parentKitGroupId && it.kitGroupId === parentKitGroupId) ||
+                        (!parentKitGroupId && parentKitCode && String(it.fromKitCode || '').trim() === parentKitCode)
+                    )
+                );
+                if (!hasMoreSiblings) {
+                    for (let i = updatedItems.length - 1; i >= 0; i--) {
+                        const candidate = updatedItems[i];
+                        if (candidate.isKitHeaderOnly && (
+                            (parentKitGroupId && candidate.kitGroupId === parentKitGroupId) ||
+                            (!parentKitGroupId && parentKitCode && String(candidate.code || '').trim() === parentKitCode)
+                        )) {
+                            updatedItems.splice(i, 1);
+                        }
+                    }
+                }
+            }
 
             if (!db) {
                 if (updatedItems.length === 0) {
@@ -3737,6 +4617,7 @@
                 }
 
                 const safeClientEscaped = String(o.clientName || '').replace(/'/g, "\\'");
+                const paymentsCount = Array.isArray(o.paymentHistory) ? o.paymentHistory.length : 0;
 
                 const pendingActionsHtml = saldo > 0
                     ? `<button class="btn btn-sm btn-outline-warning text-dark btn-icon-action" onclick="sendPaymentReminder('${o.id}')" title="Recordar pago por WhatsApp" aria-label="Recordar pago"><i class="bi bi-bell"></i></button>
@@ -3756,6 +4637,10 @@
                             <div class="d-inline-flex align-items-center gap-1">
                                 <button class="btn btn-sm btn-outline-dark btn-icon-action" onclick="openClientTicket('${o.id}')" title="Ver / Descargar Ticket" aria-label="Ticket"><i class="bi bi-ticket-perforated"></i></button>
                                 <button class="btn btn-sm btn-outline-warning text-dark btn-icon-action" onclick="openLoyaltyCoupon('${o.id}')" title="Crear cupón de fidelización" aria-label="Crear cupón"><i class="bi bi-gift"></i></button>
+                                <button class="btn btn-sm btn-outline-info text-dark btn-icon-action position-relative" onclick="openPaymentHistoryModal('${o.id}')" title="Ver historial de pagos" aria-label="Historial de pagos">
+                                    <i class="bi bi-clock-history"></i>
+                                    ${paymentsCount > 0 ? `<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-info text-dark" style="font-size: 9px; padding: 2px 4px;">${paymentsCount}</span>` : ''}
+                                </button>
                                 ${pendingActionsHtml}
                                 <button class="btn btn-sm btn-outline-primary btn-icon-action" onclick="editOrder('${o.id}')" title="Editar Pedido" aria-label="Editar"><i class="bi bi-pencil"></i></button>
                                 <button class="btn btn-sm btn-outline-danger btn-icon-action" onclick="deleteOrder('${o.id}')" title="Eliminar Pedido" aria-label="Eliminar"><i class="bi bi-trash"></i></button>
@@ -3768,6 +4653,8 @@
         function renderOwnStock() {
             const tbody = document.getElementById('ownStockTable');
             const personalTbody = document.getElementById('personalUseStockTable');
+            const kitsCard = document.getElementById('activeUnpackedKitsCard');
+            const kitsTbody = document.getElementById('activeUnpackedKitsTable');
             const badge = document.getElementById('stockCountBadge');
             const saleBadge = document.getElementById('saleStockUnitsBadge');
             const personalBadge = document.getElementById('personalStockUnitsBadge');
@@ -3775,11 +4662,34 @@
 
             const stockEntries = [];
             const personalEntries = [];
+            const unpackedKitEntries = [];
+
             orders.map(normalizeOrderData).forEach(o => {
                 (o.items || []).forEach((item, idx) => {
                     const qty = parseInt(item.qty, 10) || 0;
                     if (qty <= 0) return;
-                    if (item.isOwnStock) {
+                    if (item.isKitHeaderOnly) {
+                        const linkedComponents = (o.items || []).filter(other =>
+                            !other.isKitHeaderOnly && (
+                                (item.kitGroupId && other.kitGroupId === item.kitGroupId) ||
+                                (!item.kitGroupId && item.code && String(other.fromKitCode || '').trim() === String(item.code || '').trim())
+                            )
+                        );
+                        const remainingUnitsInStock = linkedComponents
+                            .filter(c => c.isOwnStock)
+                            .reduce((s, c) => s + (parseInt(c.qty, 10) || 0), 0);
+
+                        const tracker = Array.isArray(item.kitComponentsTracker) ? item.kitComponentsTracker : [];
+                        const recoveredAmt = tracker.reduce((s, c) => s + (Number(c.recoveredAmount) || 0), 0);
+
+                        unpackedKitEntries.push({
+                            orderId: o.id,
+                            campaign: o.campaign,
+                            item,
+                            linkedCount: remainingUnitsInStock,
+                            recoveredAmt
+                        });
+                    } else if (item.isOwnStock) {
                         stockEntries.push({
                             orderId: o.id,
                             campaign: o.campaign,
@@ -3797,6 +4707,54 @@
                 });
             });
 
+            if (kitsCard && kitsTbody) {
+                const visibleKits = unpackedKitEntries.filter(entry => entry.linkedCount > 0 || !Array.isArray(entry.item.kitComponentsTracker));
+                if (visibleKits.length === 0) {
+                    kitsCard.classList.add('d-none');
+                    kitsTbody.innerHTML = '';
+                } else {
+                    kitsCard.classList.remove('d-none');
+                    kitsTbody.innerHTML = visibleKits.map(entry => {
+                        const it = entry.item;
+                        const kitCost = Number(it.cost) || 0;
+                        const kitPts = Number(it.totalPoints ?? ((Number(it.points) || 0) * (Number(it.qty) || 1))) || 0;
+                        const pendingToRecover = Math.max(0, kitCost - entry.recoveredAmt);
+                        const tracker = Array.isArray(it.kitComponentsTracker) ? it.kitComponentsTracker : [];
+                        const compSummary = tracker.length > 0
+                            ? tracker.map(c => `<span class="badge ${c.remainingStockQty > 0 ? 'bg-light text-dark border' : 'bg-success bg-opacity-10 text-success border border-success'} me-1 mb-1">${c.name} (${c.remainingStockQty}/${c.initialQty} disp.)</span>`).join('')
+                            : `<span class="small text-muted">${entry.linkedCount} ud(s). en stock</span>`;
+                        const safeKitGroupId = String(it.kitGroupId || '').replace(/'/g, "\\'");
+                        const safeKitCode = String(it.code || '').replace(/'/g, "\\'");
+
+                        return `
+                            <tr>
+                                <td>
+                                    <div class="fw-bold">${it.name}</div>
+                                    <small class="text-muted">SKU: ${it.code || 'S/C'} • x${it.qty || 1}</small>
+                                </td>
+                                <td><span class="badge bg-secondary">${entry.campaign}</span></td>
+                                <td class="text-center fw-bold" style="color: #7B3A1D;">${kitPts} pts</td>
+                                <td class="text-danger fw-bold">$${kitCost.toFixed(2)}</td>
+                                <td class="small">
+                                    <div class="text-success fw-semibold">Asignado/Vendido: $${entry.recoveredAmt.toFixed(2)}</div>
+                                    <div class="text-muted">${pendingToRecover > 0 ? `Falta cubrir: $${pendingToRecover.toFixed(2)}` : '¡Costo del kit cubierto!'}</div>
+                                </td>
+                                <td>${compSummary}</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold me-1" onclick="openEditUnpackedKitModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Modificar datos o distribución del kit">
+                                        <i class="bi bi-pencil me-1"></i> Modificar
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" onclick="cancelUnpackedKit('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Cancelar kit y revertir todos sus productos">
+                                        <i class="bi bi-x-circle me-1"></i> Cancelar Kit
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // Renderizar tablas habituales de Stock Propio y Consumo Personal intactas
             const totalSaleUnits = stockEntries.reduce((acc, e) => acc + (parseInt(e.item.qty, 10) || 0), 0);
             const totalPersonalUnits = personalEntries.reduce((acc, e) => acc + (parseInt(e.item.qty, 10) || 0), 0);
             if (badge) badge.textContent = String(totalSaleUnits);
@@ -3810,8 +4768,9 @@
                     const it = entry.item;
                     const qty = parseInt(it.qty, 10) || 1;
                     const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
+                    const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
                     const isReady = it.isReadyForImmediateDelivery !== false;
-                    const unitCost = isGiftItem ? 0 : ((Number(it.cost) || 0) / qty);
+                    const unitCost = (isGiftItem || isFromKit) ? 0 : ((Number(it.cost) || 0) / qty);
                     const suggestedPrice = Number(it.price) || 0;
                     const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                     const rawCode = String(it.code || '').trim();
@@ -3835,7 +4794,7 @@
                                 </div>
                             </td>
                             <td class="text-center"><span class="badge bg-dark fs-6">${qty}</span></td>
-                            <td class="${isGiftItem ? 'text-success' : 'text-danger'} fw-semibold">$${unitCost.toFixed(2)} c/u</td>
+                            <td class="${(isGiftItem || isFromKit) ? 'text-success' : 'text-danger'} fw-semibold">${isFromKit ? 'En Kit' : `$${unitCost.toFixed(2)} c/u`}</td>
                             <td class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</td>
                             <td class="text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
@@ -3866,7 +4825,8 @@
                         const it = entry.item;
                         const qty = parseInt(it.qty, 10) || 1;
                         const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
-                        const totalCost = isGiftItem ? 0 : (Number(it.cost) || 0);
+                        const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
+                        const totalCost = (isGiftItem || isFromKit) ? 0 : (Number(it.cost) || 0);
                         const totalPts = Number(it.totalPoints ?? ((Number(it.points) || 0) * qty)) || 0;
                         const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                         const rawCode = String(it.code || '').trim();
@@ -3876,13 +4836,13 @@
                             <tr>
                                 <td>
                                     <span class="badge ${brandBadge}">${it.brand || 'Natura'}</span>
-                                    <div class="small fw-bold text-secondary mt-1">${rawCode ? `SKU: ${rawCode}` : 'S/C'}</div>
+                                    <div class="small fw-bold text-secondary mt-1">${it.fromKitCode ? `Kit ${it.fromKitCode}` : (rawCode ? `SKU: ${rawCode}` : 'S/C')}</div>
                                 </td>
                                 <td class="fw-semibold">${it.name}${giftTag} <span class="badge bg-success bg-opacity-15 text-success border border-success ms-1">Uso propio</span></td>
                                 <td><span class="badge bg-light text-dark border">${entry.campaign}</span></td>
                                 <td class="text-center"><span class="badge bg-secondary">${qty}</span></td>
                                 <td class="text-center fw-bold" style="color: #7B3A1D;">${totalPts} pts</td>
-                                <td class="${isGiftItem ? 'text-success' : 'text-danger'} fw-semibold">$${totalCost.toFixed(2)}</td>
+                                <td class="${(isGiftItem || isFromKit) ? 'text-success' : 'text-danger'} fw-semibold">${isFromKit ? 'En Kit' : `$${totalCost.toFixed(2)}`}</td>
                                 <td class="text-nowrap">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <button class="btn btn-sm btn-outline-primary btn-icon-action" onclick="editOrder('${entry.orderId}')" title="Editar consumo personal">
@@ -4029,15 +4989,19 @@
             rebuildAutocompleteLists();
 
             const isGiftItem = Boolean(stockItem.isGift ?? stockItem.isCompanyGift);
-            const unitCost = isGiftItem ? 0 : ((Number(stockItem.cost) || 0) / availableQty);
+            const isFromKit = Boolean(stockItem.fromKitCode) || /^KIT-/i.test(String(stockItem.code || '').trim());
+            const unitCost = (isGiftItem || isFromKit) ? 0 : ((Number(stockItem.cost) || 0) / availableQty);
             const saleTotal = unitPrice * sellQty;
-            const saleCost = unitCost * sellQty;
-            const saleProfit = saleTotal - saleCost;
+            const saleCost = isFromKit ? 0 : (unitCost * sellQty);
+            const saleProfit = isFromKit ? 0 : (saleTotal - saleCost);
 
             const soldItem = {
                 isOwnStock: false,
                 isPersonalUse: false,
                 isGift: isGiftItem,
+                fromKitSale: isFromKit,
+                fromKitCode: stockItem.fromKitCode || '',
+                kitGroupId: stockItem.kitGroupId || '',
                 brand: stockItem.brand || 'Natura',
                 code: stockItem.code || '',
                 page: stockItem.page || '',
@@ -4047,11 +5011,47 @@
                 totalPoints: 0,
                 price: unitPrice,
                 clientDiscountPct: 0,
-                wholesaleDiscountPct: isGiftItem ? 100 : (stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand)),
+                wholesaleDiscountPct: stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand),
                 finalClientPrice: saleTotal,
                 cost: saleCost,
                 profit: saleProfit
             };
+
+            // Actualizamos el seguimiento del kit completo sin duplicar costos ni inventar ganancia unitaria
+            const updatedOrderItems = [...stockOrder.items];
+            if (isFromKit) {
+                const headerIdx = updatedOrderItems.findIndex(it =>
+                    it.isKitHeaderOnly && (
+                        (stockItem.kitGroupId && it.kitGroupId === stockItem.kitGroupId) ||
+                        (!stockItem.kitGroupId && stockItem.fromKitCode && String(it.code || '').trim() === String(stockItem.fromKitCode).trim())
+                    )
+                );
+                if (headerIdx >= 0) {
+                    const hdr = { ...updatedOrderItems[headerIdx] };
+                    const tracker = Array.isArray(hdr.kitComponentsTracker) ? hdr.kitComponentsTracker.map(c => ({
+                        ...c,
+                        distributions: Array.isArray(c.distributions) ? [...c.distributions] : []
+                    })) : [];
+                    const compIdx = tracker.findIndex(c => String(c.name || '').trim().toLowerCase() === String(stockItem.name || '').trim().toLowerCase());
+                    if (compIdx >= 0) {
+                        const prevSold = parseInt(tracker[compIdx].soldQty, 10) || 0;
+                        const prevRem = parseInt(tracker[compIdx].remainingStockQty, 10) || availableQty;
+                        const prevRec = Number(tracker[compIdx].recoveredAmount) || 0;
+                        tracker[compIdx].soldQty = prevSold + sellQty;
+                        tracker[compIdx].remainingStockQty = Math.max(0, prevRem - sellQty);
+                        tracker[compIdx].recoveredAmount = prevRec + saleTotal;
+                        tracker[compIdx].distributions.push({
+                            type: 'client',
+                            target: clientName,
+                            qty: sellQty,
+                            amount: saleTotal,
+                            date: new Date().toISOString()
+                        });
+                        hdr.kitComponentsTracker = tracker;
+                        updatedOrderItems[headerIdx] = hdr;
+                    }
+                }
+            }
 
             const existingClientOrder = orders
                 .map(normalizeOrderData)
@@ -4065,26 +5065,21 @@
                 const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + (markPaid ? saleTotal : 0);
                 const mergedPhone = existingClientOrder.clientPhone || clientPhone;
 
+                const clientUpdatePayload = {
+                    clientPhone: mergedPhone,
+                    items: mergedItems,
+                    total: mergedTotal,
+                    totalProfit: mergedProfit,
+                    paidAmount: mergedPaid,
+                    paymentStatus: mergedPaid >= mergedTotal ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
+                };
+
                 if (db) {
-                    await db.collection('orders').doc(existingClientOrder.id).update({
-                        clientPhone: mergedPhone,
-                        items: mergedItems,
-                        total: mergedTotal,
-                        totalProfit: mergedProfit,
-                        paidAmount: mergedPaid,
-                        paymentStatus: mergedPaid >= mergedTotal ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
-                    });
+                    await db.collection('orders').doc(existingClientOrder.id).update(clientUpdatePayload);
                 } else {
                     const cIdx = orders.findIndex(o => o.id === existingClientOrder.id);
                     if (cIdx >= 0) {
-                        orders[cIdx] = normalizeOrderData({
-                            ...orders[cIdx],
-                            clientPhone: mergedPhone,
-                            items: mergedItems,
-                            total: mergedTotal,
-                            totalProfit: mergedProfit,
-                            paidAmount: mergedPaid
-                        });
+                        orders[cIdx] = normalizeOrderData({ ...orders[cIdx], ...clientUpdatePayload });
                     }
                 }
                 targetOrderId = existingClientOrder.id;
@@ -4103,7 +5098,12 @@
                     totalPoints: 0,
                     paidAmount: markPaid ? saleTotal : 0,
                     paymentStatus: markPaid ? 'Pagado' : 'Pendiente',
-                    lastPaymentMethod: markPaid ? 'Efectivo' : '-'
+                    lastPaymentMethod: markPaid ? 'Efectivo' : '-',
+                    paymentHistory: markPaid ? [{
+                        date: new Date().toISOString(),
+                        amount: saleTotal,
+                        method: 'Efectivo'
+                    }] : []
                 };
                 if (db) {
                     const newOrderRef = await db.collection('orders').add({
@@ -4119,37 +5119,43 @@
 
             const updatedItems = [...stockOrder.items];
             if (sellQty >= availableQty) {
-                updatedItems.splice(itemIndex, 1);
+                updatedOrderItems.splice(itemIndex, 1);
             } else {
                 const remainingQty = availableQty - sellQty;
-                updatedItems[itemIndex] = {
+                updatedOrderItems[itemIndex] = {
                     ...stockItem,
                     qty: remainingQty,
-                    cost: unitCost * remainingQty
+                    cost: isFromKit ? 0 : (unitCost * remainingQty)
                 };
             }
 
-            if (db) {
-                if (updatedItems.length === 0) {
+            if (updatedItems.length === 0) {
+                if (db) {
                     await db.collection('orders').doc(orderId).delete();
                 } else {
-                    const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
-                    const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
-                    const updatedCost = updatedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-                    await db.collection('orders').doc(orderId).update({
-                        items: updatedItems,
-                        total: updatedTotal,
-                        totalProfit: updatedProfit,
-                        totalCost: updatedCost
-                    });
+                    orders = orders.filter(o => o.id !== orderId);
                 }
             } else {
-                if (updatedItems.length === 0) {
-                    orders = orders.filter(o => o.id !== orderId);
+                const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+                const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+                const updatedCost = updatedItems.reduce((a, i) => a + ((i.fromKitCode || i.fromKitSale || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+                const stockUpdatePayload = {
+                    items: updatedOrderItems,
+                    total: updatedTotal,
+                    totalProfit: updatedProfit,
+                    totalCost: updatedCost
+                };
+                if (db) {
+                    await db.collection('orders').doc(orderId).update(stockUpdatePayload);
                 } else {
                     const sIdx = orders.findIndex(o => o.id === orderId);
-                    if (sIdx >= 0) orders[sIdx] = normalizeOrderData({ ...stockOrder, items: updatedItems });
+                    if (sIdx >= 0) {
+                        orders[sIdx] = normalizeOrderData({ ...orders[sIdx], ...stockUpdatePayload });
+                    }
                 }
+            }
+
+            if (!db) {
                 renderCampaigns();
                 renderCollections();
                 renderOwnStock();
@@ -4243,24 +5249,79 @@
             document.getElementById('np6Total').textContent = `$${formatMoneyAR(total6x)}`;
         }
 
+        function openPaymentHistoryModal(orderId) {
+            const found = orders.find(o => o.id === orderId);
+            if (!found) return;
+            const o = normalizeOrderData(found);
+            const total = Number(o.total) || 0;
+            const paid = Number(o.paidAmount) || 0;
+            const saldo = Math.max(0, total - paid);
+            const history = Array.isArray(o.paymentHistory) ? o.paymentHistory : [];
+
+            document.getElementById('histClientName').textContent = o.clientName;
+            document.getElementById('histCampaignBadge').textContent = o.campaign;
+            document.getElementById('histTotalOrder').textContent = `$${total.toFixed(2)}`;
+            document.getElementById('histTotalPaid').textContent = `$${paid.toFixed(2)}`;
+            document.getElementById('histRemainingBalance').textContent = `$${saldo.toFixed(2)}`;
+
+            const tbody = document.getElementById('paymentHistoryTableBody');
+            if (history.length === 0) {
+                tbody.innerHTML = paid > 0
+                    ? `<tr><td colspan="2">${o.lastPaymentMethod || 'Pago registrado'}</td><td class="text-end text-success fw-bold">$${paid.toFixed(2)}</td></tr>`
+                    : `<tr><td colspan="3" class="text-center text-muted py-3">Aún no hay pagos registrados para este pedido.</td></tr>`;
+            } else {
+                tbody.innerHTML = [...history].reverse().map(entry => {
+                    const dt = entry?.date ? new Date(entry.date) : null;
+                    const dateLabel = dt && !isNaN(dt.getTime())
+                        ? `${dt.toLocaleDateString('es-AR')} ${dt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
+                        : '-';
+                    return `
+                        <tr>
+                            <td class="small text-muted">${dateLabel}</td>
+                            <td><span class="badge bg-light text-dark border">${entry?.method || 'Pago'}</span></td>
+                            <td class="text-end text-success fw-bold">$${(Number(entry?.amount) || 0).toFixed(2)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            new bootstrap.Modal(document.getElementById('paymentHistoryModal')).show();
+        }
+
         async function confirmPayment() {
             const orderId = document.getElementById('payOrderId').value;
             const amountToAdd = parseFloat(document.getElementById('payAmount').value) || 0;
             const method = document.getElementById('payMethod').value;
 
             const orderDoc = orders.find(o => o.id === orderId);
-            if (!orderDoc) return;
+            if (!orderDoc || amountToAdd <= 0) return;
 
+            const existingHistory = Array.isArray(orderDoc.paymentHistory) ? [...orderDoc.paymentHistory] : [];
             const newPaidAmount = (Number(orderDoc.paidAmount) || 0) + amountToAdd;
+            const totalAmount = Number(orderDoc.total) || 0;
+            const newStatus = totalAmount > 0 && newPaidAmount >= totalAmount
+                ? 'Pagado'
+                : (newPaidAmount > 0 ? 'Parcial' : 'Pendiente');
+
+            existingHistory.push({
+                date: new Date().toISOString(),
+                amount: amountToAdd,
+                method
+            });
+
+            const updatePayload = {
+                paidAmount: newPaidAmount,
+                paymentStatus: newStatus,
+                lastPaymentMethod: method,
+                paymentHistory: existingHistory
+            };
+
             if (db) {
-                await db.collection('orders').doc(orderId).update({
-                    paidAmount: newPaidAmount,
-                    lastPaymentMethod: method
-                });
+                await db.collection('orders').doc(orderId).update(updatePayload);
             } else {
                 const idx = orders.findIndex(o => o.id === orderId);
                 if (idx >= 0) {
-                    orders[idx] = normalizeOrderData({ ...orderDoc, paidAmount: newPaidAmount, lastPaymentMethod: method });
+                    orders[idx] = normalizeOrderData({ ...orders[idx], ...updatePayload });
                 }
                 renderCampaigns();
                 renderCollections();
@@ -4342,7 +5403,7 @@
                 msg += `\n\n✨ *Novedades:* ${extraNotes}`;
             }
 
-            msg += `\n\nEscribime por acá y coordinamos con gusto 😊\n*Euge Carol* • 📱 381-519-3109`;
+            msg += `\n\nEscribime por acá y coordinamos con gusto 😊\n*M. Eugenia Carol* • 📱 381-519-3109`;
             return msg;
         }
 
