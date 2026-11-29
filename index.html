@@ -2284,7 +2284,11 @@
         }
 
         function initFirebaseListeners() {
-            if (!db) return;
+            if (!db) {
+                showToastMessage('Firebase no se pudo inicializar en este navegador.', 'warning');
+                return;
+            }
+
             db.collection('campaigns').orderBy('startDate', 'desc').onSnapshot(snapshot => {
                 campaigns = [];
                 snapshot.forEach(doc => campaigns.push({ id: doc.id, ...doc.data() }));
@@ -2295,6 +2299,7 @@
                 renderModule5Dashboard();
             }, err => {
                 console.error('Error escuchando campañas:', err);
+                showToastMessage(`Error al leer campañas en Firestore: ${err.code || err.message}`, 'danger');
             });
 
             db.collection('orders').orderBy('timestamp', 'desc').onSnapshot(snapshot => {
@@ -2309,6 +2314,7 @@
                 renderModule5Dashboard();
             }, err => {
                 console.error('Error escuchando pedidos:', err);
+                showToastMessage(`Error al leer pedidos en Firestore: ${err.code || err.message}`, 'danger');
             });
         }
 
@@ -3465,54 +3471,54 @@
         }
 
         function addEditKitComponentRow(comp = {}) {
-    const listEl = document.getElementById('editKitComponentsList');
-    if (!listEl) return;
-    const row = document.createElement('div');
-    row.className = 'p-2 bg-light rounded border edit-kit-comp-row';
-    const destType = comp.destination || 'stock';
-    row.innerHTML = `
-        <div class="row g-2 align-items-center">
-            <div class="col-12 col-md-4">
-                <label class="form-label small text-muted mb-0 d-md-none">Producto</label>
-                <input type="text" class="form-control form-control-sm ecomp-name" placeholder="Nombre del producto" value="${String(comp.name || '').replace(/"/g, '&quot;')}" oninput="recalcEditKitPreview()">
-            </div>
-            <div class="col-4 col-md-2">
-                <label class="form-label small text-muted mb-0 d-md-none">Cant.</label>
-                <input type="number" class="form-control form-control-sm ecomp-qty" placeholder="Cant." value="${comp.qty || 1}" min="1" oninput="recalcEditKitPreview()">
-            </div>
-            <div class="col-8 col-md-3">
-                <label class="form-label small text-muted mb-0 d-md-none">Destino</label>
-                <select class="form-select form-select-sm ecomp-dest" onchange="toggleEditKitCompDestFields(this); recalcEditKitPreview();">
-                    <option value="stock" ${destType === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
-                    <option value="client" ${destType === 'client' ? 'selected' : ''}>👤 Cliente</option>
-                    <option value="personal" ${destType === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
-                </select>
-            </div>
-            <div class="col-10 col-md-2">
-                <label class="form-label small text-muted mb-0 d-md-none">Precio / Venta ($)</label>
-                <input type="number" class="form-control form-control-sm ecomp-price text-end fw-semibold" placeholder="$ Venta / Costo" title="Precio sugerido / venta" value="${comp.suggestedPrice || ''}" step="0.01" oninput="recalcEditKitPreview()">
-            </div>
-            <div class="col-2 col-md-1 text-end">
-                <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.edit-kit-comp-row').remove(); recalcEditKitPreview();" title="Quitar">
-                    <i class="bi bi-x-circle"></i>
-                </button>
-            </div>
-        </div>
-        <div class="row g-2 mt-1 comp-client-extra ${destType === 'client' ? '' : 'd-none'}">
-            <div class="col-7">
-                <input type="text" list="savedClientsDatalist" class="form-control form-control-sm comp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
-            </div>
-            <div class="col-5">
-                <div class="form-check form-switch pt-1 mb-0">
-                    <input class="form-check-input comp-client-paid" type="checkbox" ${comp.markPaid ? 'checked' : ''}>
-                    <label class="form-check-label small">Cobrado</label>
+            const listEl = document.getElementById('editKitComponentsList');
+            if (!listEl) return;
+            const row = document.createElement('div');
+            row.className = 'p-2 bg-light rounded border edit-kit-comp-row';
+            const destType = comp.destination || 'stock';
+            row.innerHTML = `
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small text-muted mb-0 d-md-none">Producto</label>
+                        <input type="text" class="form-control form-control-sm ecomp-name" placeholder="Nombre del producto" value="${String(comp.name || '').replace(/"/g, '&quot;')}" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-4 col-md-2">
+                        <label class="form-label small text-muted mb-0 d-md-none">Cant.</label>
+                        <input type="number" class="form-control form-control-sm ecomp-qty" placeholder="Cant." value="${comp.qty || 1}" min="1" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <label class="form-label small text-muted mb-0 d-md-none">Destino</label>
+                        <select class="form-select form-select-sm ecomp-dest" onchange="toggleEditKitCompDestFields(this); recalcEditKitPreview();">
+                            <option value="stock" ${destType === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                            <option value="client" ${destType === 'client' ? 'selected' : ''}>👤 Cliente</option>
+                            <option value="personal" ${destType === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                        </select>
+                    </div>
+                    <div class="col-10 col-md-2">
+                        <label class="form-label small text-muted mb-0 d-md-none">Precio / Venta ($)</label>
+                        <input type="number" class="form-control form-control-sm ecomp-price text-end fw-semibold" placeholder="$ Venta / Costo" title="Precio sugerido / venta" value="${comp.suggestedPrice || ''}" step="0.01" oninput="recalcEditKitPreview()">
+                    </div>
+                    <div class="col-2 col-md-1 text-end">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.edit-kit-comp-row').remove(); recalcEditKitPreview();" title="Quitar">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </div>
                 </div>
-            </div>
-        </div>
-    `;
-    listEl.appendChild(row);
-    recalcEditKitPreview();
-}
+                <div class="row g-2 mt-1 comp-client-extra ${destType === 'client' ? '' : 'd-none'}">
+                    <div class="col-7">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm comp-client-name" placeholder="Nombre del cliente..." value="${String(comp.clientName || '').replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-5">
+                        <div class="form-check form-switch pt-1 mb-0">
+                            <input class="form-check-input comp-client-paid" type="checkbox" ${comp.markPaid ? 'checked' : ''}>
+                            <label class="form-check-label small">Cobrado</label>
+                        </div>
+                    </div>
+                </div>
+            `;
+            listEl.appendChild(row);
+            recalcEditKitPreview();
+        }
 
         function toggleEditKitCompDestFields(selectEl) {
             const row = selectEl.closest('.edit-kit-comp-row');
@@ -3919,260 +3925,260 @@
         }
 
         const LOCAL_CANCELLED_KITS_KEY = 'catalogo_cancelled_kits_v1';
-let cancelledKitsHistory = [];
+        let cancelledKitsHistory = [];
 
-function loadCancelledKitsHistory() {
-    try {
-        const raw = localStorage.getItem(LOCAL_CANCELLED_KITS_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        cancelledKitsHistory = Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-        cancelledKitsHistory = [];
-    }
-}
-
-function saveCancelledKitsHistory() {
-    try {
-        localStorage.setItem(LOCAL_CANCELLED_KITS_KEY, JSON.stringify(cancelledKitsHistory.slice(0, 10)));
-    } catch (_) {}
-}
-
-loadCancelledKitsHistory();
-
-async function cancelUnpackedKit(orderId, kitGroupId, kitCode, skipConfirm = false) {
-    const targetOrder = orders.find(o => o.id === orderId);
-    if (!targetOrder || !Array.isArray(targetOrder.items)) return;
-
-    const isMatchingKitItem = (it) => {
-        if (kitGroupId && it.kitGroupId === kitGroupId) return true;
-        if (!kitGroupId && kitCode) {
-            const cleanCode = String(kitCode).trim();
-            if (it.isKitHeaderOnly && String(it.code || '').trim() === cleanCode) return true;
-            if (String(it.fromKitCode || '').trim() === cleanCode) return true;
-            if (String(it.code || '').trim().toUpperCase() === `KIT-${cleanCode.toUpperCase()}`) return true;
-        }
-        return false;
-    };
-
-    const removedKitItems = targetOrder.items.filter(isMatchingKitItem);
-    if (removedKitItems.length === 0) return;
-
-    const headerItem = removedKitItems.find(it => it.isKitHeaderOnly) || removedKitItems[0];
-    const kitLabel = headerItem?.name || `Kit ${kitCode || ''}`;
-
-    if (!skipConfirm) {
-        const confirmed = window.confirm(
-            `¿Seguro que querés cancelar "${kitLabel}" (${targetOrder.campaign})?\n\nSe revertirá de la campaña y se quitarán sus productos asociados, pero podrás recuperarlo después.`
-        );
-        if (!confirmed) return;
-    }
-
-    // Respaldar el kit para poder recuperarlo luego
-    const relatedClientOrders = orders
-        .map(normalizeOrderData)
-        .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(isMatchingKitItem))
-        .map(o => ({
-            id: o.id,
-            clientName: o.clientName,
-            clientPhone: o.clientPhone,
-            campaign: o.campaign,
-            items: (o.items || []).filter(isMatchingKitItem)
-        }));
-
-    const backupEntry = {
-        backupId: 'kit_bak_' + Date.now(),
-        cancelledAt: new Date().toISOString(),
-        kitLabel,
-        campaign: targetOrder.campaign,
-        kitOrderSnapshot: {
-            id: targetOrder.id,
-            campaign: targetOrder.campaign,
-            clientName: targetOrder.clientName,
-            clientPhone: targetOrder.clientPhone,
-            paidAmount: Number(targetOrder.paidAmount) || 0,
-            paymentStatus: targetOrder.paymentStatus || 'Stock Propio',
-            lastPaymentMethod: targetOrder.lastPaymentMethod || '-',
-            paymentHistory: Array.isArray(targetOrder.paymentHistory) ? [...targetOrder.paymentHistory] : []
-        },
-        removedKitItems,
-        relatedClientOrders
-    };
-
-    cancelledKitsHistory.unshift(backupEntry);
-    saveCancelledKitsHistory();
-
-    const remainingItems = targetOrder.items.filter(it => !isMatchingKitItem(it));
-
-    if (remainingItems.length === 0) {
-        if (db) {
-            await db.collection('orders').doc(orderId).delete();
-        } else {
-            orders = orders.filter(o => o.id !== orderId);
-            renderCampaigns();
-            renderCollections();
-            renderOwnStock();
-            renderModule5Dashboard();
-        }
-    } else {
-        const updatedTotal = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
-        const updatedProfit = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
-        const updatedCost = remainingItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-        const updatedPoints = remainingItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
-        const isAllStock = remainingItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
-        const isAllPersonalUse = remainingItems.every(i => i.isPersonalUse);
-
-        const payload = {
-            items: remainingItems,
-            isPureOwnStock: isAllStock,
-            isPurePersonalUse: isAllPersonalUse,
-            total: updatedTotal,
-            totalProfit: updatedProfit,
-            totalCost: updatedCost,
-            totalPoints: updatedPoints
-        };
-
-        if (db) {
-            await db.collection('orders').doc(orderId).update(payload);
-        } else {
-            const idx = orders.findIndex(o => o.id === orderId);
-            if (idx >= 0) orders[idx] = normalizeOrderData({ ...targetOrder, ...payload });
-            renderCampaigns();
-            renderCollections();
-            renderOwnStock();
-            renderModule5Dashboard();
-        }
-    }
-
-    // Quitar también las líneas vinculadas a este kit en pedidos de clientes al cancelarlo
-    for (const rco of relatedClientOrders) {
-        const currentCo = orders.find(o => o.id === rco.id);
-        if (!currentCo) continue;
-        const leftItems = (currentCo.items || []).filter(it => !isMatchingKitItem(it));
-        if (leftItems.length === 0) {
-            if (db) await db.collection('orders').doc(currentCo.id).delete();
-            else orders = orders.filter(o => o.id !== currentCo.id);
-        } else {
-            const remTotal = leftItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
-            const remProfit = leftItems.reduce((s, it) => s + (Number(it.profit) || 0), 0);
-            const updCo = { items: leftItems, total: remTotal, totalProfit: remProfit };
-            if (db) await db.collection('orders').doc(currentCo.id).update(updCo);
-            else {
-                const idx = orders.findIndex(o => o.id === currentCo.id);
-                if (idx >= 0) orders[idx] = normalizeOrderData({ ...currentCo, ...updCo });
+        function loadCancelledKitsHistory() {
+            try {
+                const raw = localStorage.getItem(LOCAL_CANCELLED_KITS_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                cancelledKitsHistory = Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                cancelledKitsHistory = [];
             }
         }
-    }
 
-    if (!db) {
-        renderCampaigns();
-        renderCollections();
-        renderOwnStock();
-        renderModule5Dashboard();
-    }
-
-    const box = document.getElementById('appToastBox');
-    if (box) {
-        box.className = 'alert alert-warning shadow-sm py-2 px-3 mb-3 d-flex justify-content-between align-items-center gap-2';
-        box.innerHTML = `
-            <span>Kit "<strong>${kitLabel}</strong>" cancelado.</span>
-            <button type="button" class="btn btn-sm btn-dark fw-bold" onclick="restoreCancelledKit('${backupEntry.backupId}')">
-                <i class="bi bi-arrow-counterclockwise me-1"></i> Recuperar Kit
-            </button>
-        `;
-        box.classList.remove('d-none');
-        clearTimeout(window.__toastTimer);
-        window.__toastTimer = setTimeout(() => box.classList.add('d-none'), 9000);
-    }
-}
-
-async function restoreCancelledKit(backupId) {
-    const idx = cancelledKitsHistory.findIndex(b => b.backupId === backupId);
-    if (idx < 0) {
-        showToastMessage('No se encontró ese kit en el historial reciente.', 'warning');
-        return;
-    }
-    const entry = cancelledKitsHistory[idx];
-    const snap = entry.kitOrderSnapshot;
-
-    const existingKitOrder = orders.find(o => o.id === snap.id);
-    if (existingKitOrder) {
-        const mergedItems = [...(existingKitOrder.items || []), ...(entry.removedKitItems || [])];
-        const total = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
-        const profit = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
-        const cost = mergedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-        const points = mergedItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
-        const payload = { items: mergedItems, isPureOwnStock: true, total, totalProfit: profit, totalCost: cost, totalPoints: points };
-        if (db) await db.collection('orders').doc(existingKitOrder.id).update(payload);
-        else {
-            const oIdx = orders.findIndex(o => o.id === existingKitOrder.id);
-            if (oIdx >= 0) orders[oIdx] = normalizeOrderData({ ...existingKitOrder, ...payload });
+        function saveCancelledKitsHistory() {
+            try {
+                localStorage.setItem(LOCAL_CANCELLED_KITS_KEY, JSON.stringify(cancelledKitsHistory.slice(0, 10)));
+            } catch (_) {}
         }
-    } else {
-        const restoredDoc = {
-            campaign: snap.campaign,
-            clientName: snap.clientName || 'Stock Propio',
-            clientPhone: snap.clientPhone || '',
-            items: entry.removedKitItems || [],
-            isPureOwnStock: true,
-            total: 0,
-            totalProfit: 0,
-            totalCost: (entry.removedKitItems || []).reduce((s, i) => s + (Number(i.cost) || 0), 0),
-            totalPoints: (entry.removedKitItems || []).reduce((s, i) => s + (Number(i.totalPoints) || 0), 0),
-            paidAmount: 0,
-            paymentStatus: 'Stock Propio',
-            lastPaymentMethod: '-'
-        };
-        if (db) {
-            await db.collection('orders').add({
-                ...restoredDoc,
-                timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            });
-        } else {
-            orders.unshift(normalizeOrderData({ id: 'local-restored-' + Date.now(), ...restoredDoc }));
+
+        loadCancelledKitsHistory();
+
+        async function cancelUnpackedKit(orderId, kitGroupId, kitCode, skipConfirm = false) {
+            const targetOrder = orders.find(o => o.id === orderId);
+            if (!targetOrder || !Array.isArray(targetOrder.items)) return;
+
+            const isMatchingKitItem = (it) => {
+                if (kitGroupId && it.kitGroupId === kitGroupId) return true;
+                if (!kitGroupId && kitCode) {
+                    const cleanCode = String(kitCode).trim();
+                    if (it.isKitHeaderOnly && String(it.code || '').trim() === cleanCode) return true;
+                    if (String(it.fromKitCode || '').trim() === cleanCode) return true;
+                    if (String(it.code || '').trim().toUpperCase() === `KIT-${cleanCode.toUpperCase()}`) return true;
+                }
+                return false;
+            };
+
+            const removedKitItems = targetOrder.items.filter(isMatchingKitItem);
+            if (removedKitItems.length === 0) return;
+
+            const headerItem = removedKitItems.find(it => it.isKitHeaderOnly) || removedKitItems[0];
+            const kitLabel = headerItem?.name || `Kit ${kitCode || ''}`;
+
+            if (!skipConfirm) {
+                const confirmed = window.confirm(
+                    `¿Seguro que querés cancelar "${kitLabel}" (${targetOrder.campaign})?
+
+Se revertirá de la campaña y se quitarán sus productos asociados, pero podrás recuperarlo después.`
+                );
+                if (!confirmed) return;
+            }
+
+            const relatedClientOrders = orders
+                .map(normalizeOrderData)
+                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(isMatchingKitItem))
+                .map(o => ({
+                    id: o.id,
+                    clientName: o.clientName,
+                    clientPhone: o.clientPhone,
+                    campaign: o.campaign,
+                    items: (o.items || []).filter(isMatchingKitItem)
+                }));
+
+            const backupEntry = {
+                backupId: 'kit_bak_' + Date.now(),
+                cancelledAt: new Date().toISOString(),
+                kitLabel,
+                campaign: targetOrder.campaign,
+                kitOrderSnapshot: {
+                    id: targetOrder.id,
+                    campaign: targetOrder.campaign,
+                    clientName: targetOrder.clientName,
+                    clientPhone: targetOrder.clientPhone,
+                    paidAmount: Number(targetOrder.paidAmount) || 0,
+                    paymentStatus: targetOrder.paymentStatus || 'Stock Propio',
+                    lastPaymentMethod: targetOrder.lastPaymentMethod || '-',
+                    paymentHistory: Array.isArray(targetOrder.paymentHistory) ? [...targetOrder.paymentHistory] : []
+                },
+                removedKitItems,
+                relatedClientOrders
+            };
+
+            cancelledKitsHistory.unshift(backupEntry);
+            saveCancelledKitsHistory();
+
+            const remainingItems = targetOrder.items.filter(it => !isMatchingKitItem(it));
+
+            if (remainingItems.length === 0) {
+                if (db) {
+                    await db.collection('orders').doc(orderId).delete();
+                } else {
+                    orders = orders.filter(o => o.id !== orderId);
+                    renderCampaigns();
+                    renderCollections();
+                    renderOwnStock();
+                    renderModule5Dashboard();
+                }
+            } else {
+                const updatedTotal = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+                const updatedProfit = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+                const updatedCost = remainingItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+                const updatedPoints = remainingItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+                const isAllStock = remainingItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
+                const isAllPersonalUse = remainingItems.every(i => i.isPersonalUse);
+
+                const payload = {
+                    items: remainingItems,
+                    isPureOwnStock: isAllStock,
+                    isPurePersonalUse: isAllPersonalUse,
+                    total: updatedTotal,
+                    totalProfit: updatedProfit,
+                    totalCost: updatedCost,
+                    totalPoints: updatedPoints
+                };
+
+                if (db) {
+                    await db.collection('orders').doc(orderId).update(payload);
+                } else {
+                    const idx = orders.findIndex(o => o.id === orderId);
+                    if (idx >= 0) orders[idx] = normalizeOrderData({ ...targetOrder, ...payload });
+                    renderCampaigns();
+                    renderCollections();
+                    renderOwnStock();
+                    renderModule5Dashboard();
+                }
+            }
+
+            for (const rco of relatedClientOrders) {
+                const currentCo = orders.find(o => o.id === rco.id);
+                if (!currentCo) continue;
+                const leftItems = (currentCo.items || []).filter(it => !isMatchingKitItem(it));
+                if (leftItems.length === 0) {
+                    if (db) await db.collection('orders').doc(currentCo.id).delete();
+                    else orders = orders.filter(o => o.id !== currentCo.id);
+                } else {
+                    const remTotal = leftItems.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                    const remProfit = leftItems.reduce((s, it) => s + (Number(it.profit) || 0), 0);
+                    const updCo = { items: leftItems, total: remTotal, totalProfit: remProfit };
+                    if (db) await db.collection('orders').doc(currentCo.id).update(updCo);
+                    else {
+                        const idx = orders.findIndex(o => o.id === currentCo.id);
+                        if (idx >= 0) orders[idx] = normalizeOrderData({ ...currentCo, ...updCo });
+                    }
+                }
+            }
+
+            if (!db) {
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+
+            const box = document.getElementById('appToastBox');
+            if (box) {
+                box.className = 'alert alert-warning shadow-sm py-2 px-3 mb-3 d-flex justify-content-between align-items-center gap-2';
+                box.innerHTML = `
+                    <span>Kit "<strong>${kitLabel}</strong>" cancelado.</span>
+                    <button type="button" class="btn btn-sm btn-dark fw-bold" onclick="restoreCancelledKit('${backupEntry.backupId}')">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Recuperar Kit
+                    </button>
+                `;
+                box.classList.remove('d-none');
+                clearTimeout(window.__toastTimer);
+                window.__toastTimer = setTimeout(() => box.classList.add('d-none'), 12000);
+            }
         }
-    }
 
-    for (const rco of (entry.relatedClientOrders || [])) {
-        if (!rco.items || !rco.items.length) continue;
-        const lineTotal = rco.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
-        const clientOrderDoc = {
-            campaign: rco.campaign,
-            clientName: rco.clientName,
-            clientPhone: rco.clientPhone || '',
-            items: rco.items,
-            isPureOwnStock: false,
-            isPurePersonalUse: false,
-            fromOwnStock: true,
-            total: lineTotal,
-            totalProfit: 0,
-            totalCost: 0,
-            totalPoints: 0,
-            paidAmount: 0,
-            paymentStatus: 'Pendiente',
-            lastPaymentMethod: '-',
-            paymentHistory: []
-        };
-        if (db) {
-            await db.collection('orders').add({
-                ...clientOrderDoc,
-                timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            });
-        } else {
-            orders.unshift(normalizeOrderData({ id: 'local-restored-cli-' + Date.now() + Math.random(), ...clientOrderDoc }));
+        async function restoreCancelledKit(backupId) {
+            const idx = cancelledKitsHistory.findIndex(b => b.backupId === backupId);
+            if (idx < 0) {
+                showToastMessage('No se encontró ese kit en el historial reciente.', 'warning');
+                return;
+            }
+            const entry = cancelledKitsHistory[idx];
+            const snap = entry.kitOrderSnapshot;
+
+            const existingKitOrder = orders.find(o => o.id === snap.id);
+            if (existingKitOrder) {
+                const mergedItems = [...(existingKitOrder.items || []), ...(entry.removedKitItems || [])];
+                const total = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+                const profit = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+                const cost = mergedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+                const points = mergedItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+                const payload = { items: mergedItems, isPureOwnStock: true, total, totalProfit: profit, totalCost: cost, totalPoints: points };
+                if (db) await db.collection('orders').doc(existingKitOrder.id).update(payload);
+                else {
+                    const oIdx = orders.findIndex(o => o.id === existingKitOrder.id);
+                    if (oIdx >= 0) orders[oIdx] = normalizeOrderData({ ...existingKitOrder, ...payload });
+                }
+            } else {
+                const restoredDoc = {
+                    campaign: snap.campaign,
+                    clientName: snap.clientName || 'Stock Propio',
+                    clientPhone: snap.clientPhone || '',
+                    items: entry.removedKitItems || [],
+                    isPureOwnStock: true,
+                    total: 0,
+                    totalProfit: 0,
+                    totalCost: (entry.removedKitItems || []).reduce((s, i) => s + (Number(i.cost) || 0), 0),
+                    totalPoints: (entry.removedKitItems || []).reduce((s, i) => s + (Number(i.totalPoints) || 0), 0),
+                    paidAmount: 0,
+                    paymentStatus: 'Stock Propio',
+                    lastPaymentMethod: '-'
+                };
+                if (db) {
+                    await db.collection('orders').add({
+                        ...restoredDoc,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    orders.unshift(normalizeOrderData({ id: 'local-restored-' + Date.now(), ...restoredDoc }));
+                }
+            }
+
+            for (const rco of (entry.relatedClientOrders || [])) {
+                if (!rco.items || !rco.items.length) continue;
+                const lineTotal = rco.items.reduce((s, it) => s + (Number(it.finalClientPrice) || 0), 0);
+                const clientOrderDoc = {
+                    campaign: rco.campaign,
+                    clientName: rco.clientName,
+                    clientPhone: rco.clientPhone || '',
+                    items: rco.items,
+                    isPureOwnStock: false,
+                    isPurePersonalUse: false,
+                    fromOwnStock: true,
+                    total: lineTotal,
+                    totalProfit: 0,
+                    totalCost: 0,
+                    totalPoints: 0,
+                    paidAmount: 0,
+                    paymentStatus: 'Pendiente',
+                    lastPaymentMethod: '-',
+                    paymentHistory: []
+                };
+                if (db) {
+                    await db.collection('orders').add({
+                        ...clientOrderDoc,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    orders.unshift(normalizeOrderData({ id: 'local-restored-cli-' + Date.now() + Math.random(), ...clientOrderDoc }));
+                }
+            }
+
+            cancelledKitsHistory.splice(idx, 1);
+            saveCancelledKitsHistory();
+
+            if (!db) {
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+            showToastMessage(`¡Kit "${entry.kitLabel}" recuperado con éxito!`);
         }
-    }
-
-    cancelledKitsHistory.splice(idx, 1);
-    saveCancelledKitsHistory();
-
-    if (!db) {
-        renderCampaigns();
-        renderCollections();
-        renderOwnStock();
-        renderModule5Dashboard();
-    }
-    showToastMessage(`¡Kit "${entry.kitLabel}" recuperado con éxito!`);
-}
 
         function resetItemFormFields() {
             document.getElementById('editingItemIndex').value = '-1';
