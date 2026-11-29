@@ -986,7 +986,6 @@
            <th class="text-center">Puntos</th>
            <th>Costo Kit</th>
            <th>Recuperado / Pendiente</th>
-           <th>Productos Asociados</th>
            <th class="text-end">Acción</th>
           </tr>
          </thead>
@@ -1254,6 +1253,45 @@
      </div>
      <div class="modal-footer bg-light">
       <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-success fw-bold" onclick="confirmUnpackKitToStock()"> <i class="bi bi-check2-circle me-1"></i> Cargar Kit y Aplicar Distribución </button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <!-- Modal de Solo Lectura para Ver Distribución de un Kit -->
+  <div class="modal fade" id="viewKitDistributionModal" tabindex="-1">
+   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h5 class="modal-title"><i class="bi bi-eye me-2 text-info"></i>Distribución del Kit</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <div class="p-3 bg-light rounded border mb-3">
+       <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div>
+         <div class="small text-muted">Kit</div>
+         <h5 id="viewKitDistTitle" class="fw-bold mb-1">-</h5>
+         <div class="small text-secondary">
+          <span id="viewKitDistSku">SKU: -</span> • <span id="viewKitDistBrand">Marca: -</span> • <span id="viewKitDistCampaign">Campaña: -</span>
+         </div>
+        </div>
+        <div class="text-end small">
+         <div>Cant. kits: <strong id="viewKitDistQty">1</strong></div>
+         <div>Puntos: <strong id="viewKitDistPoints" style="color:#7B3A1D;">0 pts</strong></div>
+         <div>Costo kit: <strong id="viewKitDistCost" class="text-danger">$0.00</strong></div>
+        </div>
+       </div>
+      </div>
+      <div class="fw-bold small text-secondary mb-2">Productos y destinos del kit (por unidad de kit — solo lectura):</div>
+      <div id="viewKitDistList" class="vstack gap-2 mb-3"></div>
+      <div class="p-2 bg-light rounded border small d-flex flex-wrap justify-content-between gap-2">
+       <span>Inversión total (kits): <strong class="text-danger" id="viewKitDistTotalCost">$0.00</strong></span>
+       <span>Valor ref. venta (por kit): <strong class="text-success" id="viewKitDistTotalRef">$0.00</strong></span>
+       <span>Puntos totales: <strong style="color:#7B3A1D;" id="viewKitDistTotalPoints">0 pts</strong></span>
+      </div>
+     </div>
+     <div class="modal-footer bg-light">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
      </div>
     </div>
    </div>
@@ -3459,6 +3497,121 @@
             document.getElementById('editKitPreviewPoints').textContent = `${kitPts * kitQty} pts`;
         }
 
+        function buildKitDistributionRows(targetOrder, headerItem, kitGroupId, kitCode) {
+            const kitQty = Math.max(1, parseInt(headerItem.qty, 10) || 1);
+            const activeGroupId = headerItem.kitGroupId || kitGroupId || '';
+            const activeCode = headerItem.code || kitCode || '';
+
+            const linkedItems = (targetOrder.items || []).filter(it => !it.isKitHeaderOnly && isItemLinkedToKit(it, activeGroupId, activeCode));
+            const linkedClientOrders = orders
+                .map(normalizeOrderData)
+                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, activeGroupId, activeCode)));
+
+            const reconstructed = [];
+            linkedItems.forEach(it => {
+                const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                reconstructed.push({
+                    name: it.name,
+                    qty: perKitQ,
+                    destination: it.isPersonalUse ? 'personal' : 'stock',
+                    suggestedPrice: Number(it.price) || 0,
+                    clientName: '',
+                    markPaid: false
+                });
+            });
+
+            linkedClientOrders.forEach(co => {
+                (co.items || []).filter(it => isItemLinkedToKit(it, activeGroupId, activeCode)).forEach(it => {
+                    const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                    const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                    const isPaid = (Number(co.paidAmount) || 0) >= (Number(co.total) || 0) && (Number(co.total) || 0) > 0;
+                    reconstructed.push({
+                        name: it.name,
+                        qty: perKitQ,
+                        destination: 'client',
+                        suggestedPrice: Number(it.price) || 0,
+                        clientName: co.clientName,
+                        markPaid: isPaid
+                    });
+                });
+            });
+
+            if (reconstructed.length === 0 && Array.isArray(headerItem.kitComponentsTracker)) {
+                headerItem.kitComponentsTracker.forEach(tr => {
+                    const perKitQ = Math.max(1, Math.round((Number(tr.initialQty) || 1) / kitQty));
+                    const lastDist = Array.isArray(tr.distributions) && tr.distributions.length ? tr.distributions[tr.distributions.length - 1] : null;
+                    reconstructed.push({
+                        name: tr.name,
+                        qty: perKitQ,
+                        destination: lastDist?.type || 'stock',
+                        suggestedPrice: Number(tr.refUnitPrice) || 0,
+                        clientName: lastDist?.type === 'client' ? (lastDist?.target || '') : '',
+                        markPaid: false
+                    });
+                });
+            }
+
+            return reconstructed;
+        }
+
+        function openKitDistributionModal(orderId, kitGroupId, kitCode) {
+            const targetOrder = orders.find(o => o.id === orderId);
+            if (!targetOrder || !Array.isArray(targetOrder.items)) return;
+
+            const headerItem = targetOrder.items.find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, kitCode));
+            if (!headerItem) return;
+
+            const kitQty = Math.max(1, parseInt(headerItem.qty, 10) || 1);
+            const totalKitCost = Number(headerItem.cost) || 0;
+            const unitPts = Math.max(0, parseInt(headerItem.points, 10) || 0);
+            const totalPts = Number(headerItem.totalPoints ?? (unitPts * kitQty)) || 0;
+            const cleanName = String(headerItem.name || 'Kit').replace(/\s*\(Kit distribuido\)\s*$/i, '');
+
+            document.getElementById('viewKitDistTitle').textContent = cleanName;
+            document.getElementById('viewKitDistSku').textContent = `SKU: ${headerItem.code || 'S/C'}`;
+            document.getElementById('viewKitDistBrand').textContent = `Marca: ${headerItem.brand || 'Natura'}`;
+            document.getElementById('viewKitDistCampaign').textContent = `Campaña: ${targetOrder.campaign || '-'}`;
+            document.getElementById('viewKitDistQty').textContent = String(kitQty);
+            document.getElementById('viewKitDistPoints').textContent = `${totalPts} pts`;
+            document.getElementById('viewKitDistCost').textContent = `$${totalKitCost.toFixed(2)}`;
+
+            const rows = buildKitDistributionRows(targetOrder, headerItem, kitGroupId, kitCode);
+            const listEl = document.getElementById('viewKitDistList');
+            const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+            if (!rows.length) {
+                listEl.innerHTML = '<div class="text-muted small py-2">No hay productos registrados en la distribución de este kit.</div>';
+            } else {
+                listEl.innerHTML = rows.map(c => {
+                    const destBadge = c.destination === 'client'
+                        ? `<span class="badge bg-primary">👤 Cliente: ${esc(c.clientName || 'Sin nombre')}</span>${c.markPaid ? ' <span class="badge bg-success">Cobrado</span>' : ' <span class="badge bg-light text-dark border">Pendiente</span>'}`
+                        : (c.destination === 'personal'
+                            ? '<span class="badge bg-success">🙋‍♀️ Consumo Personal</span>'
+                            : '<span class="badge bg-info text-dark">📦 Stock Propio</span>');
+                    const refPrice = Number(c.suggestedPrice) || 0;
+                    const lineRef = refPrice * (Number(c.qty) || 1);
+                    return `
+                        <div class="p-2 bg-light rounded border">
+                            <div class="row g-2 align-items-center small">
+                                <div class="col-12 col-md-4 fw-bold text-dark">${esc(c.name)}</div>
+                                <div class="col-4 col-md-2 text-secondary">Cant.: <strong>${Number(c.qty) || 1}</strong></div>
+                                <div class="col-8 col-md-4">${destBadge}</div>
+                                <div class="col-12 col-md-2 text-md-end text-success fw-semibold">Ref.: $${lineRef.toFixed(2)}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const totalRefPerKit = rows.reduce((sum, c) => sum + ((Number(c.suggestedPrice) || 0) * (Number(c.qty) || 1)), 0);
+            document.getElementById('viewKitDistTotalCost').textContent = `$${totalKitCost.toFixed(2)}`;
+            document.getElementById('viewKitDistTotalRef').textContent = `$${totalRefPerKit.toFixed(2)}`;
+            document.getElementById('viewKitDistTotalPoints').textContent = `${totalPts} pts`;
+
+            new bootstrap.Modal(document.getElementById('viewKitDistributionModal')).show();
+        }
+
         function openEditUnpackedKitModal(orderId, kitGroupId, kitCode) {
             updateCampaignSelects();
             const targetOrder = orders.find(o => o.id === orderId);
@@ -4920,29 +5073,13 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const visibleKits = unpackedKitEntries.filter(entry => kitStatusFilter === 'all' || (kitStatusFilter === 'active' ? getKitStatus(entry) === 'Activo' : getKitStatus(entry) !== 'Activo'));
                 kitsCard.classList.remove('d-none');
                 if (visibleKits.length === 0) {
-                    kitsTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No hay kits para este filtro.</td></tr>';
+                    kitsTbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No hay kits para este filtro.</td></tr>';
                 } else {
                     kitsTbody.innerHTML = visibleKits.map(entry => {
                         const it = entry.item;
                         const kitCost = Number(it.cost) || 0;
                         const kitPts = Number(it.totalPoints ?? ((Number(it.points) || 0) * (Number(it.qty) || 1))) || 0;
                         const pendingToRecover = Math.max(0, kitCost - entry.recoveredAmt);
-                        const tracker = Array.isArray(it.kitComponentsTracker) ? it.kitComponentsTracker : [];
-                        const escapeKitText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-                        const compSummary = tracker.length > 0
-                            ? tracker.map(c => {
-                                const movements = Array.isArray(c.distributions) ? c.distributions
-                                    .filter(d => (Number(d.qty) || 0) > 0)
-                                    .map(d => {
-                                        const destination = escapeKitText(d.target || (d.type === 'personal' ? 'Consumo Personal' : d.type === 'client' ? 'Cliente' : 'Stock Propio'));
-                                        const assigned = d.cost != null ? Number(d.cost) : (Number(it.cost) || 0) * (Number(d.qty) || 0) / (tracker.reduce((sum, component) => sum + (Number(component.initialQty) || 0), 0) || 1);
-                                        return `<li>${destination} · ${Number(d.qty) || 0} ud. · Costo asignado: $${assigned.toFixed(2)} · Kit de origen: ${escapeKitText(it.code || 'S/C')}</li>`;
-                                    }).join('') : '';
-                                return `<div class="mb-2"><span class="badge ${Number(c.remainingStockQty) > 0 ? 'bg-light text-dark border' : 'bg-success bg-opacity-10 text-success border border-success'}">${escapeKitText(c.name)} (${Number(c.remainingStockQty) || 0}/${Number(c.initialQty) || 0} disp.)</span><details class="small mt-1"><summary class="text-primary" style="cursor:pointer">Historial de movimientos (${(c.distributions || []).length})</summary><ul class="ps-3 mb-0 text-muted">${movements || '<li>Sin movimientos registrados</li>'}</ul></details></div>`;
-                            }).join('')
-                            : `<span class="small text-muted">${entry.linkedCount} ud(s). en stock</span>`;
-                        const archived = Array.isArray(it.kitMovementHistory) ? it.kitMovementHistory : [];
-                        const archivedHtml = archived.length ? `<details class="small mt-2"><summary class="text-primary" style="cursor:pointer">Movimientos anteriores (${archived.length})</summary><ul class="ps-3 mb-0 text-muted">${archived.map(d => `<li>${escapeKitText(d.product)} → ${escapeKitText(d.target || 'Stock Propio')} · ${Number(d.qty) || 0} ud. · Kit de origen: ${escapeKitText(it.code || 'S/C')}${d.cost != null ? ` · Costo asignado: $${Number(d.cost).toFixed(2)}` : ''}</li>`).join('')}</ul></details>` : '';
                         const safeKitGroupId = String(it.kitGroupId || '').replace(/'/g, "\\'");
                         const safeKitCode = String(it.code || '').replace(/'/g, "\\'");
 
@@ -4960,8 +5097,10 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                                     <div class="text-success fw-semibold">Asignado/Vendido: $${entry.recoveredAmt.toFixed(2)}</div>
                                     <div class="text-muted">${pendingToRecover > 0 ? `Falta cubrir: $${pendingToRecover.toFixed(2)}` : '¡Costo del kit cubierto!'}</div>
                                 </td>
-                                <td>${compSummary}${archivedHtml}</td>
                                 <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold me-1" onclick="openKitDistributionModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Ver distribución de productos del kit (solo lectura)">
+                                        <i class="bi bi-eye me-1"></i> Ver Distribución
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-outline-primary fw-semibold me-1" onclick="openEditUnpackedKitModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Modificar datos o distribución del kit">
                                         <i class="bi bi-pencil me-1"></i> Modificar
                                     </button>
