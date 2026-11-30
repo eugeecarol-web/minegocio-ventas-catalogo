@@ -4510,69 +4510,96 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
         }
 
         async function downloadTicketPNG() {
-            const area = document.getElementById('ticketCaptureArea');
-            if (!area || typeof html2canvas !== 'function') return;
-            try {
-                await waitForTicketAssetsReady(area);
-                const rect = area.getBoundingClientRect();
-                const itemsList = area.querySelector('#ticketItemsList');
-                const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-                const prevOverflow = itemsList ? itemsList.style.overflowY : '';
-                const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
+    const area = document.getElementById('ticketCaptureArea');
+    if (!area || typeof html2canvas !== 'function') return;
 
-                if (hasScrollableItems && itemsList) {
-                    itemsList.style.maxHeight = 'none';
-                    itemsList.style.overflowY = 'visible';
+    const itemsList = area.querySelector('#ticketItemsList');
+    const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+    const prevOverflow = itemsList ? itemsList.style.overflowY : '';
+
+    try {
+        await waitForTicketAssetsReady(area);
+
+        const computedAreaStyle = window.getComputedStyle(area);
+        const computedBgColor =
+            computedAreaStyle.backgroundColor && computedAreaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                ? computedAreaStyle.backgroundColor
+                : '#F4E6E1';
+        const computedBgImage = computedAreaStyle.backgroundImage;
+
+        const rect = area.getBoundingClientRect();
+        const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
+
+        if (hasScrollableItems && itemsList) {
+            itemsList.style.maxHeight = 'none';
+            itemsList.style.overflowY = 'visible';
+        }
+
+        const canvas = await html2canvas(area, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: computedBgColor,
+            width: Math.round(rect.width),
+            height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
+            windowWidth: document.documentElement.clientWidth || window.innerWidth,
+            windowHeight: document.documentElement.clientHeight || window.innerHeight,
+            onclone: (clonedDoc) => {
+                const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
+                if (!clonedArea) return;
+
+                clonedArea.style.boxShadow = 'none';
+                clonedArea.style.opacity = '1';
+                clonedArea.style.backgroundColor = computedBgColor;
+                if (computedBgImage && computedBgImage !== 'none') {
+                    clonedArea.style.backgroundImage = computedBgImage;
+                }
+                clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
+                clonedArea.style.width = `${Math.round(rect.width)}px`;
+                if (!hasScrollableItems) {
+                    clonedArea.style.height = `${Math.round(rect.height)}px`;
                 }
 
-                const canvas = await html2canvas(area, {
-                    scale: 2,
-                    useCORS: true,
-                    allowTaint: true,
-                    backgroundColor: '#F4E6E1',
-                    width: Math.round(rect.width),
-                    height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
-                    windowWidth: document.documentElement.clientWidth || window.innerWidth,
-                    windowHeight: document.documentElement.clientHeight || window.innerHeight,
-                    onclone: (clonedDoc) => {
-                        const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
-                        if (!clonedArea) return;
-                        clonedArea.style.boxShadow = 'none';
-                        clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
-                        clonedArea.style.width = `${Math.round(rect.width)}px`;
-                        if (!hasScrollableItems) {
-                            clonedArea.style.height = `${Math.round(rect.height)}px`;
-                        }
-                        clonedArea.querySelectorAll('*').forEach(el => {
-                            const computed = window.getComputedStyle(el);
-                            if (computed.backdropFilter && computed.backdropFilter !== 'none') {
-                                el.style.backdropFilter = 'none';
-                                el.style.webkitBackdropFilter = 'none';
-                            }
-                        });
-                        const clonedDetails = clonedArea.querySelector('.ticket-details-box');
-                        if (clonedDetails) {
-                            clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
-                        }
+                // Asegura que la franja / onda superior sea visible en el clon
+                const wave = clonedArea.querySelector('.ticket-wave-top');
+                if (wave) {
+                    wave.style.display = 'block';
+                    wave.style.opacity = '1';
+                    wave.style.visibility = 'visible';
+                }
+
+                clonedArea.querySelectorAll('*').forEach(el => {
+                    const computed = window.getComputedStyle(el);
+                    if (computed.backdropFilter && computed.backdropFilter !== 'none') {
+                        el.style.backdropFilter = 'none';
+                        el.style.webkitBackdropFilter = 'none';
                     }
                 });
 
-                if (itemsList) {
-                    itemsList.style.maxHeight = prevMaxHeight;
-                    itemsList.style.overflowY = prevOverflow;
+                const clonedDetails = clonedArea.querySelector('.ticket-details-box');
+                if (clonedDetails) {
+                    clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
                 }
-
-                const link = document.createElement('a');
-                const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
-                link.download = `ticket_natura_avon_${safeName}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
-            } catch (err) {
-                console.error('Error al exportar PNG:', err);
-                showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
             }
+        });
+
+        const link = document.createElement('a');
+        const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
+        link.download = `ticket_natura_avon_${safeName}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
+    } catch (err) {
+        console.error('Error al exportar PNG:', err);
+        showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
+    } finally {
+        // Siempre restaura los estilos aunque ocurra un error
+        if (itemsList) {
+            itemsList.style.maxHeight = prevMaxHeight;
+            itemsList.style.overflowY = prevOverflow;
         }
+    }
+}
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
