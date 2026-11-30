@@ -4492,21 +4492,82 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             new bootstrap.Modal(document.getElementById('clientTicketModal')).show();
         }
 
+        async function waitForTicketAssetsReady(container) {
+            if (!container) return;
+            if (document.fonts && document.fonts.ready) {
+                try { await document.fonts.ready; } catch (_) {}
+            }
+            const images = Array.from(container.querySelectorAll('img'));
+            await Promise.all(images.map(img => {
+                if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+                return new Promise(resolve => {
+                    const done = () => resolve();
+                    img.addEventListener('load', done, { once: true });
+                    img.addEventListener('error', done, { once: true });
+                    setTimeout(done, 2500);
+                });
+            }));
+        }
+
         async function downloadTicketPNG() {
             const area = document.getElementById('ticketCaptureArea');
             if (!area || typeof html2canvas !== 'function') return;
             try {
+                await waitForTicketAssetsReady(area);
+                const rect = area.getBoundingClientRect();
+                const itemsList = area.querySelector('#ticketItemsList');
+                const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+                const prevOverflow = itemsList ? itemsList.style.overflowY : '';
+                const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
+
+                if (hasScrollableItems && itemsList) {
+                    itemsList.style.maxHeight = 'none';
+                    itemsList.style.overflowY = 'visible';
+                }
+
                 const canvas = await html2canvas(area, {
                     scale: 2,
                     useCORS: true,
-                    backgroundColor: '#F4E6E1'
+                    allowTaint: true,
+                    backgroundColor: '#F4E6E1',
+                    width: Math.round(rect.width),
+                    height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
+                    windowWidth: document.documentElement.clientWidth || window.innerWidth,
+                    windowHeight: document.documentElement.clientHeight || window.innerHeight,
+                    onclone: (clonedDoc) => {
+                        const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
+                        if (!clonedArea) return;
+                        clonedArea.style.boxShadow = 'none';
+                        clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
+                        clonedArea.style.width = `${Math.round(rect.width)}px`;
+                        if (!hasScrollableItems) {
+                            clonedArea.style.height = `${Math.round(rect.height)}px`;
+                        }
+                        clonedArea.querySelectorAll('*').forEach(el => {
+                            const computed = window.getComputedStyle(el);
+                            if (computed.backdropFilter && computed.backdropFilter !== 'none') {
+                                el.style.backdropFilter = 'none';
+                                el.style.webkitBackdropFilter = 'none';
+                            }
+                        });
+                        const clonedDetails = clonedArea.querySelector('.ticket-details-box');
+                        if (clonedDetails) {
+                            clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
+                        }
+                    }
                 });
+
+                if (itemsList) {
+                    itemsList.style.maxHeight = prevMaxHeight;
+                    itemsList.style.overflowY = prevOverflow;
+                }
+
                 const link = document.createElement('a');
                 const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
                 link.download = `ticket_natura_avon_${safeName}.png`;
                 link.href = canvas.toDataURL('image/png');
                 link.click();
-                showToastMessage('¡Ticket descargado en PNG!');
+                showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
             } catch (err) {
                 console.error('Error al exportar PNG:', err);
                 showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
