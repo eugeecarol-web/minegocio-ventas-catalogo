@@ -396,27 +396,33 @@
         }
 
         /* Estilos del Ticket Digital estilo Tarjeta de Consultora */
-        .ticket-card-canvas {
-            background-color: #F4E6E1;
-            color: #1F1815;
-            position: relative;
-            overflow: hidden;
-            border-radius: 18px;
-            padding: 26px 22px 22px 22px;
-            box-shadow: 0 12px 30px rgba(43, 30, 25, 0.18);
-            max-width: 410px;
-            margin: 0 auto;
-        }
+   .ticket-card-canvas {
+    background-color: #F4E6E1;
+    background-image: linear-gradient(135deg, rgba(227, 157, 52, 0.22) 0%, rgba(228, 94, 39, 0.14) 38%, #F4E6E1 75%);
+    color: #1F1815;
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    padding: 26px 22px 22px 22px;
+    box-shadow: 0 12px 30px rgba(43, 30, 25, 0.18);
+    max-width: 410px;
+    margin: 0 auto;
+}
 
-        .ticket-wave-top {
-            position: absolute;
-            top: -10px;
-            right: -10px;
-            width: 220px;
-            height: 220px;
-            pointer-events: none;
-            z-index: 0;
-        }
+.ticket-wave-top {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    width: 220px;
+    height: 220px;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.ticket-inner {
+    position: relative;
+    z-index: 1;
+}
 
         .ticket-inner {
             position: relative;
@@ -4509,7 +4515,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-        async function downloadTicketPNG() {
+       async function downloadTicketPNG() {
     const area = document.getElementById('ticketCaptureArea');
     if (!area || typeof html2canvas !== 'function') return;
 
@@ -4520,6 +4526,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
     try {
         await waitForTicketAssetsReady(area);
 
+        // 1. Calculá los estilos antes de llamar a html2canvas
         const computedAreaStyle = window.getComputedStyle(area);
         const computedBgColor =
             computedAreaStyle.backgroundColor && computedAreaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
@@ -4548,24 +4555,17 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
                 if (!clonedArea) return;
 
-                clonedArea.style.boxShadow = 'none';
-                clonedArea.style.opacity = '1';
+                // 2. Pegá acá las líneas para conservar color base y degradado en el clon
                 clonedArea.style.backgroundColor = computedBgColor;
                 if (computedBgImage && computedBgImage !== 'none') {
                     clonedArea.style.backgroundImage = computedBgImage;
                 }
+
+                clonedArea.style.boxShadow = 'none';
                 clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
                 clonedArea.style.width = `${Math.round(rect.width)}px`;
                 if (!hasScrollableItems) {
                     clonedArea.style.height = `${Math.round(rect.height)}px`;
-                }
-
-                // Asegura que la franja / onda superior sea visible en el clon
-                const wave = clonedArea.querySelector('.ticket-wave-top');
-                if (wave) {
-                    wave.style.display = 'block';
-                    wave.style.opacity = '1';
-                    wave.style.visibility = 'visible';
                 }
 
                 clonedArea.querySelectorAll('*').forEach(el => {
@@ -4593,7 +4593,6 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
         console.error('Error al exportar PNG:', err);
         showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
     } finally {
-        // Siempre restaura los estilos aunque ocurra un error
         if (itemsList) {
             itemsList.style.maxHeight = prevMaxHeight;
             itemsList.style.overflowY = prevOverflow;
