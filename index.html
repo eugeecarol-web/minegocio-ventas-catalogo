@@ -411,8 +411,8 @@
 
 .ticket-wave-top {
     position: absolute;
-    top: -10px;
-    right: -10px;
+    top: 0;
+    right: 0;
     width: 220px;
     height: 220px;
     pointer-events: none;
@@ -431,9 +431,9 @@
 
         .ticket-brands-box {
             width: 156px;
-            margin-left: auto;
+            margin-right: auto;
             margin-bottom: 18px;
-            text-align: center;
+            text-align: left;
         }
 
         .brand-logo-pair {
@@ -481,32 +481,17 @@
             letter-spacing: 0.15em;
         }
 
-        .ticket-wave-top {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 220px;
-    height: 220px;
-    pointer-events: none;
-    z-index: 0;
-}
-
-.ticket-thanks-title {
-    font-family: Georgia, 'Times New Roman', serif;
-    font-size: 2rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: #F4E6E1;
-    text-shadow:
-        -1px -1px 0 #1F1815,
-         1px -1px 0 #1F1815,
-        -1px  1px 0 #1F1815,
-         1px  1px 0 #1F1815;
-    -webkit-text-stroke: 1px #1F1815;
-    text-align: center;
-    margin-top: 8px;
-    line-height: 1.05;
-}
+        .ticket-thanks-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #F4E6E1;
+            -webkit-text-stroke: 1.3px #1F1815;
+            text-align: center;
+            margin-top: 8px;
+            line-height: 1.05;
+        }
 
         .ticket-details-box {
             background: rgba(255, 253, 251, 0.88);
@@ -1672,10 +1657,10 @@
      <div class="modal-body p-2">
       <div id="ticketCaptureArea" class="ticket-card-canvas">
        <svg class="ticket-wave-top" width="220" height="220" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M15 0C18 65 65 100 105 135C145 170 120 220 185 235C215 242 240 225 240 215V0H15Z" fill="#E39D34" />
-        <path d="M85 0C82 48 125 80 135 128C145 172 110 198 155 218C190 234 230 210 240 198V0H85Z" fill="#E45E27" />
-        <path d="M155 0C150 32 182 60 185 102C188 138 170 162 205 176C228 185 238 176 240 168V0H155Z" fill="#AE3820" />
-      </svg>
+        <path d="M40 0C44 72 88 112 126 148C164 184 138 226 196 238C218 242 234 236 240 230V0H40Z" fill="#E39D34" />
+        <path d="M108 0C104 54 142 86 152 132C162 174 132 198 174 218C204 232 228 218 240 206V0H108Z" fill="#E45E27" />
+        <path d="M168 0C164 38 192 64 196 104C200 140 182 162 214 176C228 182 236 178 240 172V0H168Z" fill="#AE3820" />
+       </svg>
        <div class="ticket-inner">
         <div class="ticket-brands-box">
          <div class="brand-logo-pair" aria-label="Natura y AVON">
@@ -4532,76 +4517,81 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-   async function downloadTicketPNG() {
-    const area = document.getElementById('ticketCaptureArea');
-    const itemsList = document.getElementById('ticketItemsList');
-    const modalEl = document.getElementById('clientTicketModal');
-    const modalDialog = modalEl ? modalEl.querySelector('.modal-dialog') : null;
+        async function downloadTicketPNG() {
+            const area = document.getElementById('ticketCaptureArea');
+            const itemsList = document.getElementById('ticketItemsList');
+            const modalEl = document.getElementById('clientTicketModal');
+            const modalDialog = modalEl ? modalEl.querySelector('.modal-dialog') : null;
 
-    if (!area || typeof html2canvas !== 'function') {
-        showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
-        return;
-    }
+            if (!area || typeof html2canvas !== 'function') {
+                showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
+                return;
+            }
 
-    const prevItemsMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-    const prevItemsOverflowY = itemsList ? itemsList.style.overflowY : '';
-    const prevItemsScrollTop = itemsList ? itemsList.scrollTop : 0;
-    const prevModalScrollTop = modalEl ? modalEl.scrollTop : 0;
-    const prevDialogTransform = modalDialog ? modalDialog.style.transform : '';
+            const prevItemsMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+            const prevItemsOverflowY = itemsList ? itemsList.style.overflowY : '';
+            const prevItemsScrollTop = itemsList ? itemsList.scrollTop : 0;
+            const prevModalScrollTop = modalEl ? modalEl.scrollTop : 0;
+            const prevDialogTransform = modalDialog ? modalDialog.style.transform : '';
 
-    try {
-        await waitForTicketAssetsReady(area);
+            try {
+                await waitForTicketAssetsReady(area);
 
-        // Resetear scroll del modal y expandir lista de ítems para evitar recortes
-        if (modalEl) modalEl.scrollTop = 0;
-        if (modalDialog) modalDialog.style.transform = 'none';
-        if (itemsList) {
-            itemsList.scrollTop = 0;
-            itemsList.style.maxHeight = 'none';
-            itemsList.style.overflowY = 'visible';
+                if (modalEl) modalEl.scrollTop = 0;
+                if (modalDialog) modalDialog.style.transform = 'none';
+                if (itemsList) {
+                    itemsList.scrollTop = 0;
+                    itemsList.style.maxHeight = 'none';
+                    itemsList.style.overflowY = 'visible';
+                }
+
+                const rect = area.getBoundingClientRect();
+                const fixedWidth = Math.ceil(rect.width);
+                const fixedHeight = Math.ceil(rect.height);
+                const computedStyle = window.getComputedStyle(area);
+                const backgroundColor =
+                    computedStyle.backgroundColor &&
+                    computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                        ? computedStyle.backgroundColor
+                        : '#F4E6E1';
+
+                const canvas = await html2canvas(area, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: false,
+                    foreignObjectRendering: false,
+                    backgroundColor,
+                    width: fixedWidth,
+                    height: fixedHeight,
+                    windowWidth: fixedWidth,
+                    windowHeight: fixedHeight,
+                    scrollX: 0,
+                    scrollY: 0,
+                    logging: false
+                });
+
+                const link = document.createElement('a');
+                const safeName = (activeTicketOrder?.clientName || 'cliente')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/gi, '_');
+                link.download = `ticket_natura_avon_${safeName}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+
+                showToastMessage('¡Ticket descargado!');
+            } catch (err) {
+                console.error('Error al exportar PNG:', err);
+                showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
+            } finally {
+                if (itemsList) {
+                    itemsList.style.maxHeight = prevItemsMaxHeight;
+                    itemsList.style.overflowY = prevItemsOverflowY;
+                    itemsList.scrollTop = prevItemsScrollTop;
+                }
+                if (modalDialog) modalDialog.style.transform = prevDialogTransform;
+                if (modalEl) modalEl.scrollTop = prevModalScrollTop;
+            }
         }
-
-        const rect = area.getBoundingClientRect();
-        const fixedWidth = Math.ceil(rect.width);
-        const fixedHeight = Math.ceil(rect.height);
-
-        const canvas = await html2canvas(area, {
-            scale: 2,
-            useCORS: true,
-            allowTaint: false,
-            foreignObjectRendering: false,
-            backgroundColor: '#F4E6E1',
-            width: fixedWidth,
-            height: fixedHeight,
-            windowWidth: fixedWidth,
-            windowHeight: fixedHeight,
-            scrollX: 0,
-            scrollY: 0,
-            logging: false
-        });
-
-        const link = document.createElement('a');
-        const safeName = (activeTicketOrder?.clientName || 'cliente')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/gi, '_');
-        link.download = `ticket_natura_avon_${safeName}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-
-        showToastMessage('¡Ticket descargado!');
-    } catch (err) {
-        console.error('Error al exportar PNG:', err);
-        showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
-    } finally {
-        if (itemsList) {
-            itemsList.style.maxHeight = prevItemsMaxHeight;
-            itemsList.style.overflowY = prevItemsOverflowY;
-            itemsList.scrollTop = prevItemsScrollTop;
-        }
-        if (modalDialog) modalDialog.style.transform = prevDialogTransform;
-        if (modalEl) modalEl.scrollTop = prevModalScrollTop;
-    }
-}
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
