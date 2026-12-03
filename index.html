@@ -481,17 +481,32 @@
             letter-spacing: 0.15em;
         }
 
-        .ticket-thanks-title {
-            font-family: Georgia, 'Times New Roman', serif;
-            font-size: 2rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            color: #F4E6E1;
-            -webkit-text-stroke: 1.3px #1F1815;
-            text-align: center;
-            margin-top: 8px;
-            line-height: 1.05;
-        }
+        .ticket-wave-top {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 220px;
+    height: 220px;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.ticket-thanks-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #F4E6E1;
+    text-shadow:
+        -1px -1px 0 #1F1815,
+         1px -1px 0 #1F1815,
+        -1px  1px 0 #1F1815,
+         1px  1px 0 #1F1815;
+    -webkit-text-stroke: 1px #1F1815;
+    text-align: center;
+    margin-top: 8px;
+    line-height: 1.05;
+}
 
         .ticket-details-box {
             background: rgba(255, 253, 251, 0.88);
@@ -1656,9 +1671,11 @@
     <div class="modal-content border-0 bg-transparent shadow-none">
      <div class="modal-body p-2">
       <div id="ticketCaptureArea" class="ticket-card-canvas">
-       <svg class="ticket-wave-top" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M15 -10C18 65 65 100 105 135C145 170 120 220 185 235C215 242 245 225 255 215V-10H15Z" fill="#E39D34" /> <path d="M85 -10C82 48 125 80 135 128C145 172 110 198 155 218C190 234 235 210 255 198V-10H85Z" fill="#E45E27" /> <path d="M155 -10C150 32 182 60 185 102C188 138 170 162 205 176C228 185 245 176 258 168V-10H155Z" fill="#AE3820" />
-       </svg>
+       <svg class="ticket-wave-top" width="220" height="220" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M15 0C18 65 65 100 105 135C145 170 120 220 185 235C215 242 240 225 240 215V0H15Z" fill="#E39D34" />
+        <path d="M85 0C82 48 125 80 135 128C145 172 110 198 155 218C190 234 230 210 240 198V0H85Z" fill="#E45E27" />
+        <path d="M155 0C150 32 182 60 185 102C188 138 170 162 205 176C228 185 238 176 240 168V0H155Z" fill="#AE3820" />
+      </svg>
        <div class="ticket-inner">
         <div class="ticket-brands-box">
          <div class="brand-logo-pair" aria-label="Natura y AVON">
@@ -4515,7 +4532,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-     async function downloadTicketPNG() {
+    async function downloadTicketPNG() {
     const area = document.getElementById('ticketCaptureArea');
     const itemsList = document.getElementById('ticketItemsList');
     if (!area || typeof html2canvas !== 'function') {
@@ -4530,27 +4547,22 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
     try {
         await waitForTicketAssetsReady(area);
 
-        // Expandir temporalmente la lista de productos para que el PNG incluya todo el ticket sin scroll cortado
         if (itemsList) {
             itemsList.scrollTop = 0;
             itemsList.style.maxHeight = 'none';
             itemsList.style.overflowY = 'visible';
         }
 
-        const computedStyle = window.getComputedStyle(area);
-        const backgroundColor =
-            computedStyle.backgroundColor &&
-            computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                ? computedStyle.backgroundColor
-                : '#F4E6E1';
-
+        const rect = area.getBoundingClientRect();
         const canvas = await html2canvas(area, {
             scale: 2,
             useCORS: true,
             allowTaint: false,
-            backgroundColor,
+            backgroundColor: '#F4E6E1',
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
             scrollX: 0,
-            scrollY: -window.scrollY,
+            scrollY: 0,
             logging: false
         });
 
