@@ -4517,81 +4517,27 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-        async function downloadTicketPNG() {
+       async function downloadTicketPNG() {
             const area = document.getElementById('ticketCaptureArea');
-            const itemsList = document.getElementById('ticketItemsList');
-            const modalEl = document.getElementById('clientTicketModal');
-            const modalDialog = modalEl ? modalEl.querySelector('.modal-dialog') : null;
-
-            if (!area || typeof html2canvas !== 'function') {
-                showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
-                return;
-            }
-
-            const prevItemsMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-            const prevItemsOverflowY = itemsList ? itemsList.style.overflowY : '';
-            const prevItemsScrollTop = itemsList ? itemsList.scrollTop : 0;
-            const prevModalScrollTop = modalEl ? modalEl.scrollTop : 0;
-            const prevDialogTransform = modalDialog ? modalDialog.style.transform : '';
-
+            if (!area || typeof html2canvas !== 'function') return;
             try {
-                await waitForTicketAssetsReady(area);
-
-                if (modalEl) modalEl.scrollTop = 0;
-                if (modalDialog) modalDialog.style.transform = 'none';
-                if (itemsList) {
-                    itemsList.scrollTop = 0;
-                    itemsList.style.maxHeight = 'none';
-                    itemsList.style.overflowY = 'visible';
-                }
-
-                const rect = area.getBoundingClientRect();
-                const fixedWidth = Math.ceil(rect.width);
-                const fixedHeight = Math.ceil(rect.height);
-                const computedStyle = window.getComputedStyle(area);
-                const backgroundColor =
-                    computedStyle.backgroundColor &&
-                    computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                        ? computedStyle.backgroundColor
-                        : '#F4E6E1';
-
                 const canvas = await html2canvas(area, {
                     scale: 2,
                     useCORS: true,
-                    allowTaint: false,
-                    foreignObjectRendering: false,
-                    backgroundColor,
-                    width: fixedWidth,
-                    height: fixedHeight,
-                    windowWidth: fixedWidth,
-                    windowHeight: fixedHeight,
-                    scrollX: 0,
-                    scrollY: 0,
-                    logging: false
+                    backgroundColor: '#F4E6E1'
                 });
-
                 const link = document.createElement('a');
-                const safeName = (activeTicketOrder?.clientName || 'cliente')
-                    .toLowerCase()
-                    .replace(/[^a-z0-9]+/gi, '_');
+                const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
                 link.download = `ticket_natura_avon_${safeName}.png`;
                 link.href = canvas.toDataURL('image/png');
                 link.click();
-
-                showToastMessage('¡Ticket descargado!');
+                showToastMessage('¡Ticket descargado en PNG!');
             } catch (err) {
                 console.error('Error al exportar PNG:', err);
                 showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
-            } finally {
-                if (itemsList) {
-                    itemsList.style.maxHeight = prevItemsMaxHeight;
-                    itemsList.style.overflowY = prevItemsOverflowY;
-                    itemsList.scrollTop = prevItemsScrollTop;
-                }
-                if (modalDialog) modalDialog.style.transform = prevDialogTransform;
-                if (modalEl) modalEl.scrollTop = prevModalScrollTop;
             }
         }
+
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
