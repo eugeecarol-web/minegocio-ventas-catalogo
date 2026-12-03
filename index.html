@@ -4532,21 +4532,29 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-    async function downloadTicketPNG() {
+   async function downloadTicketPNG() {
     const area = document.getElementById('ticketCaptureArea');
     const itemsList = document.getElementById('ticketItemsList');
+    const modalEl = document.getElementById('clientTicketModal');
+    const modalDialog = modalEl ? modalEl.querySelector('.modal-dialog') : null;
+
     if (!area || typeof html2canvas !== 'function') {
         showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
         return;
     }
 
-    const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-    const prevOverflowY = itemsList ? itemsList.style.overflowY : '';
-    const prevScrollTop = itemsList ? itemsList.scrollTop : 0;
+    const prevItemsMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+    const prevItemsOverflowY = itemsList ? itemsList.style.overflowY : '';
+    const prevItemsScrollTop = itemsList ? itemsList.scrollTop : 0;
+    const prevModalScrollTop = modalEl ? modalEl.scrollTop : 0;
+    const prevDialogTransform = modalDialog ? modalDialog.style.transform : '';
 
     try {
         await waitForTicketAssetsReady(area);
 
+        // Resetear scroll del modal y expandir lista de ítems para evitar recortes
+        if (modalEl) modalEl.scrollTop = 0;
+        if (modalDialog) modalDialog.style.transform = 'none';
         if (itemsList) {
             itemsList.scrollTop = 0;
             itemsList.style.maxHeight = 'none';
@@ -4554,13 +4562,19 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
         }
 
         const rect = area.getBoundingClientRect();
+        const fixedWidth = Math.ceil(rect.width);
+        const fixedHeight = Math.ceil(rect.height);
+
         const canvas = await html2canvas(area, {
             scale: 2,
             useCORS: true,
             allowTaint: false,
+            foreignObjectRendering: false,
             backgroundColor: '#F4E6E1',
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
+            width: fixedWidth,
+            height: fixedHeight,
+            windowWidth: fixedWidth,
+            windowHeight: fixedHeight,
             scrollX: 0,
             scrollY: 0,
             logging: false
@@ -4580,10 +4594,12 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
         showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
     } finally {
         if (itemsList) {
-            itemsList.style.maxHeight = prevMaxHeight;
-            itemsList.style.overflowY = prevOverflowY;
-            itemsList.scrollTop = prevScrollTop;
+            itemsList.style.maxHeight = prevItemsMaxHeight;
+            itemsList.style.overflowY = prevItemsOverflowY;
+            itemsList.scrollTop = prevItemsScrollTop;
         }
+        if (modalDialog) modalDialog.style.transform = prevDialogTransform;
+        if (modalEl) modalEl.scrollTop = prevModalScrollTop;
     }
 }
 
