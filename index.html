@@ -4515,56 +4515,65 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-        async function downloadTicketPNG() {
-            const area = document.getElementById('ticketCaptureArea');
-            if (!area || typeof html2canvas !== 'function') {
-                showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
-                return;
-            }
+     async function downloadTicketPNG() {
+    const area = document.getElementById('ticketCaptureArea');
+    const itemsList = document.getElementById('ticketItemsList');
+    if (!area || typeof html2canvas !== 'function') {
+        showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
+        return;
+    }
 
-            try {
-                // Esperar a que estén listas las fuentes y las imágenes del mismo ticket
-                // que está viendo la persona en pantalla.
-                await waitForTicketAssetsReady(area);
+    const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+    const prevOverflowY = itemsList ? itemsList.style.overflowY : '';
+    const prevScrollTop = itemsList ? itemsList.scrollTop : 0;
 
-                // Capturar exactamente el área visible, sin expandir listas ni alterar
-                // alturas, overflow, márgenes o estilos del ticket.
-                const rect = area.getBoundingClientRect();
-                const computedStyle = window.getComputedStyle(area);
-                const backgroundColor =
-                    computedStyle.backgroundColor &&
-                    computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                        ? computedStyle.backgroundColor
-                        : '#F4E6E1';
+    try {
+        await waitForTicketAssetsReady(area);
 
-                const canvas = await html2canvas(area, {
-                    scale: 2,
-                    useCORS: true,
-                    allowTaint: false,
-                    backgroundColor,
-                    width: Math.round(rect.width),
-                    height: Math.round(rect.height),
-                    windowWidth: document.documentElement.clientWidth || window.innerWidth,
-                    windowHeight: document.documentElement.clientHeight || window.innerHeight,
-                    scrollX: window.scrollX,
-                    scrollY: window.scrollY,
-                    logging: false
-                });
-
-                const link = document.createElement('a');
-                const safeName = (activeTicketOrder?.clientName || 'cliente')
-                    .toLowerCase()
-                    .replace(/[^a-z0-9]+/gi, '_');
-                link.download = `ticket_natura_avon_${safeName}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-
-                showToastMessage('¡Ticket descargado!');
-            } catch (err) {
-                console.error('Error al exportar PNG:', err);
-                showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
-            }
+        // Expandir temporalmente la lista de productos para que el PNG incluya todo el ticket sin scroll cortado
+        if (itemsList) {
+            itemsList.scrollTop = 0;
+            itemsList.style.maxHeight = 'none';
+            itemsList.style.overflowY = 'visible';
         }
+
+        const computedStyle = window.getComputedStyle(area);
+        const backgroundColor =
+            computedStyle.backgroundColor &&
+            computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                ? computedStyle.backgroundColor
+                : '#F4E6E1';
+
+        const canvas = await html2canvas(area, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: false,
+            backgroundColor,
+            scrollX: 0,
+            scrollY: -window.scrollY,
+            logging: false
+        });
+
+        const link = document.createElement('a');
+        const safeName = (activeTicketOrder?.clientName || 'cliente')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/gi, '_');
+        link.download = `ticket_natura_avon_${safeName}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+
+        showToastMessage('¡Ticket descargado!');
+    } catch (err) {
+        console.error('Error al exportar PNG:', err);
+        showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
+    } finally {
+        if (itemsList) {
+            itemsList.style.maxHeight = prevMaxHeight;
+            itemsList.style.overflowY = prevOverflowY;
+            itemsList.scrollTop = prevScrollTop;
+        }
+    }
+}
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
