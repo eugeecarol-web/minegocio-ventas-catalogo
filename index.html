@@ -4515,137 +4515,56 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-       async function downloadTicketPNG() {
-    const area = document.getElementById('ticketCaptureArea');
-    if (!area || typeof html2canvas !== 'function') return;
+        async function downloadTicketPNG() {
+            const area = document.getElementById('ticketCaptureArea');
+            if (!area || typeof html2canvas !== 'function') {
+                showToastMessage('No se pudo preparar el ticket para descargar.', 'warning');
+                return;
+            }
 
-    const itemsList = area.querySelector('#ticketItemsList');
-    const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-    const prevOverflow = itemsList ? itemsList.style.overflowY : '';
+            try {
+                // Esperar a que estén listas las fuentes y las imágenes del mismo ticket
+                // que está viendo la persona en pantalla.
+                await waitForTicketAssetsReady(area);
 
-    try {
-        await waitForTicketAssetsReady(area);
+                // Capturar exactamente el área visible, sin expandir listas ni alterar
+                // alturas, overflow, márgenes o estilos del ticket.
+                const rect = area.getBoundingClientRect();
+                const computedStyle = window.getComputedStyle(area);
+                const backgroundColor =
+                    computedStyle.backgroundColor &&
+                    computedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                        ? computedStyle.backgroundColor
+                        : '#F4E6E1';
 
-        // 1. Calculá los estilos antes de llamar a html2canvas
-        const computedAreaStyle = window.getComputedStyle(area);
-        const computedBgColor =
-            computedAreaStyle.backgroundColor && computedAreaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                ? computedAreaStyle.backgroundColor
-                : '#F4E6E1';
-        const computedBgImage = computedAreaStyle.backgroundImage;
-
-        const rect = area.getBoundingClientRect();
-        const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
-
-        if (hasScrollableItems && itemsList) {
-            itemsList.style.maxHeight = 'none';
-            itemsList.style.overflowY = 'visible';
-        }
-
-        const canvas = await html2canvas(area, {
-            scale: 2,
-            useCORS: true,
-            allowTaint: true,
-            backgroundColor: computedBgColor,
-            width: Math.round(rect.width),
-            height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
-            windowWidth: document.documentElement.clientWidth || window.innerWidth,
-            windowHeight: document.documentElement.clientHeight || window.innerHeight,
-            onclone: (clonedDoc) => {
-                const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
-                if (!clonedArea) return;
-
-                // 2. Pegá acá las líneas para conservar color base y degradado en el clon
-                clonedArea.style.backgroundColor = computedBgColor;
-                if (computedBgImage && computedBgImage !== 'none') {
-                    clonedArea.style.backgroundImage = computedBgImage;
-                }
-
-                clonedArea.style.boxShadow = 'none';
-                clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
-                clonedArea.style.width = `${Math.round(rect.width)}px`;
-                if (!hasScrollableItems) {
-                    clonedArea.style.height = `${Math.round(rect.height)}px`;
-                }
-
-                clonedArea.querySelectorAll('*').forEach(el => {
-                    const computed = window.getComputedStyle(el);
-                    if (computed.backdropFilter && computed.backdropFilter !== 'none') {
-                        el.style.backdropFilter = 'none';
-                        el.style.webkitBackdropFilter = 'none';
-                    }
+                const canvas = await html2canvas(area, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: false,
+                    backgroundColor,
+                    width: Math.round(rect.width),
+                    height: Math.round(rect.height),
+                    windowWidth: document.documentElement.clientWidth || window.innerWidth,
+                    windowHeight: document.documentElement.clientHeight || window.innerHeight,
+                    scrollX: window.scrollX,
+                    scrollY: window.scrollY,
+                    logging: false
                 });
 
-                const clonedDetails = clonedArea.querySelector('.ticket-details-box');
-                if (clonedDetails) {
-                    clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
-                }
+                const link = document.createElement('a');
+                const safeName = (activeTicketOrder?.clientName || 'cliente')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/gi, '_');
+                link.download = `ticket_natura_avon_${safeName}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+
+                showToastMessage('¡Ticket descargado!');
+            } catch (err) {
+                console.error('Error al exportar PNG:', err);
+                showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
             }
-        });
-          // Justo después de obtener `canvas` con `await html2canvas(area, { ... })`:
-          const ctx = canvas.getContext('2d');
-          const scale = 2; // debe coincidir con `scale` de html2canvas
-          const svgEl = area.querySelector('.ticket-wave-top');
-          
-          if (ctx && svgEl) {
-              const svgRect = svgEl.getBoundingClientRect();
-              const areaRect = area.getBoundingClientRect();
-          
-              // Posición relativa dentro del ticket (multiplicada por scale)
-              const offsetX = (svgRect.left - areaRect.left) * scale;
-              const offsetY = (svgRect.top - areaRect.top) * scale;
-              const drawW = svgRect.width * scale;
-              const drawH = svgRect.height * scale;
-          
-              // Clona el SVG y le pone width/height explícitos para que el navegador lo serialice bien
-              const clonedSvg = svgEl.cloneNode(true);
-              clonedSvg.setAttribute('width', svgRect.width);
-              clonedSvg.setAttribute('height', svgRect.height);
-          
-              const svgString = new XMLSerializer().serializeToString(clonedSvg);
-              const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-              const url = URL.createObjectURL(svgBlob);
-          
-              await new Promise((resolve) => {
-                  const img = new Image();
-                  img.onload = () => {
-                      ctx.save();
-                      // Recorta dentro del borde redondeado de la tarjeta (18px * scale)
-                      const radius = 18 * scale;
-                      const w = canvas.width;
-                      const h = canvas.height;
-                      ctx.beginPath();
-                      ctx.roundRect ? ctx.roundRect(0, 0, w, h, radius) : ctx.rect(0, 0, w, h);
-                      ctx.clip();
-          
-                      ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-                      ctx.restore();
-                      URL.revokeObjectURL(url);
-                      resolve();
-                  };
-                  img.onerror = () => {
-                      URL.revokeObjectURL(url);
-                      resolve();
-                  };
-                  img.src = url;
-              });
-          }
-        const link = document.createElement('a');
-        const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
-        link.download = `ticket_natura_avon_${safeName}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
-    } catch (err) {
-        console.error('Error al exportar PNG:', err);
-        showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
-    } finally {
-        if (itemsList) {
-            itemsList.style.maxHeight = prevMaxHeight;
-            itemsList.style.overflowY = prevOverflow;
         }
-    }
-}
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
