@@ -2019,7 +2019,26 @@
             }
         }
 
-        function showToastMessage(msg, type = 'success') {
+                function getOrderPaymentSummary(totalVal, paidVal) {
+            const totalCents = Math.round((Number(totalVal) || 0) * 100);
+            const paidCents = Math.round((Number(paidVal) || 0) * 100);
+            const saldoCents = Math.max(0, totalCents - paidCents);
+            const total = totalCents / 100;
+            const paid = paidCents / 100;
+            const saldo = saldoCents / 100;
+            const isPaid = totalCents > 0 && saldoCents === 0;
+            const isPartial = !isPaid && paidCents > 0;
+            return {
+                total,
+                paid,
+                saldo,
+                isPaid,
+                isPartial,
+                statusKey: isPaid ? 'Pagado' : (isPartial ? 'Parcial' : 'Pendiente')
+            };
+        }
+
+function showToastMessage(msg, type = 'success') {
             const box = document.getElementById('appToastBox');
             if (!box) return;
             box.className = `alert alert-${type} shadow-sm py-2 px-3 mb-3`;
@@ -5053,8 +5072,9 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 }).join('');
             }
 
-            const paid = Number(o.paidAmount) || 0;
-            const saldo = Math.max(0, (Number(o.total) || 0) - paid);
+            const psTkt = getOrderPaymentSummary(o.total, o.paidAmount);
+            const paid = psTkt.paid;
+            const saldo = psTkt.saldo;
             document.getElementById('ticketTotalAmount').textContent = `$${(Number(o.total) || 0).toFixed(2)}`;
             document.getElementById('ticketPaidAmount').textContent = `$${paid.toFixed(2)}`;
             document.getElementById('ticketBalanceAmount').textContent = `$${saldo.toFixed(2)}`;
@@ -5391,9 +5411,10 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const found = orders.find(o => o.id === orderId);
             if (!found) return;
             const o = normalizeOrderData(found);
-            const total = Number(o.total) || 0;
-            const paid = Number(o.paidAmount) || 0;
-            const saldo = Math.max(0, total - paid);
+            const psRem = getOrderPaymentSummary(o.total, o.paidAmount);
+            const total = psRem.total;
+            const paid = psRem.paid;
+            const saldo = psRem.saldo;
             if (saldo <= 0) return;
 
             const campObj = campaigns.find(c => c.name === o.campaign);
@@ -5564,7 +5585,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 case 'profit': return Number(o.totalProfit) || 0;
                 case 'paid': return paid;
                 case 'balance': return balance;
-                case 'status': return total > 0 && paid >= total ? 2 : paid > 0 ? 1 : 0;
+                case 'status': { const ps = getOrderPaymentSummary(total, paid); return ps.isPaid ? 2 : ps.isPartial ? 1 : 0; }
                 case 'actions': return 5 + (balance > 0 ? 2 : 0);
                 default: return '';
             }
@@ -5642,17 +5663,18 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }
 
             visibleOrders.forEach(o => {
-                const total = Number(o.total) || 0;
-                const paid = Number(o.paidAmount) || 0;
-                const saldo = Math.max(0, total - paid);
+                const paySum = getOrderPaymentSummary(o.total, o.paidAmount);
+                const total = paySum.total;
+                const paid = paySum.paid;
+                const saldo = paySum.saldo;
                 const profit = Number(o.totalProfit) || 0;
                 let badgeClass = 'bg-danger';
                 let statusText = 'Pendiente ⏳';
 
-                if (total > 0 && paid >= total) {
+                if (paySum.isPaid) {
                     badgeClass = 'bg-success';
                     statusText = 'Pagado ✅';
-                } else if (paid > 0) {
+                } else if (paySum.isPartial) {
                     badgeClass = 'bg-warning text-dark';
                     statusText = 'Parcial ⚠️';
                 }
