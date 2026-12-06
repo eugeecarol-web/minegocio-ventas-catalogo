@@ -454,6 +454,20 @@
             line-height: 1;
         }
 
+        .brand-logo-natura-img {
+            height: 28px !important;
+            max-height: 28px !important;
+            width: auto !important;
+            max-width: 90px !important;
+            object-fit: contain !important;
+            display: block !important;
+        }
+
+        .ticket-brands-box .brand-logo-natura-img {
+            height: 36px !important;
+            max-height: 36px !important;
+        }
+
         .brand-logo-avon-word {
             font-family: 'Arial Black', 'Montserrat', Impact, sans-serif;
             font-weight: 900;
@@ -532,22 +546,7 @@
             color: #111;
         }
 
-        .brand-logo-natura-img {
-            height: 28px !important;
-            max-height: 28px !important;
-            width: auto !important;
-            max-width: 90px !important;
-            object-fit: contain !important;
-            display: block !important;
-        }
-        .ticket-brands-box .brand-logo-natura-img {
-            height: 36px !important;
-            max-height: 36px !important;
-        }
-        .coupon-right-brands-overlay .brand-logo-natura-img {
-            height: 29px !important;
-            max-height: 29px !important;
-        }
+        .coupon-right-brands-overlay .brand-logo-natura-img { height: 29px !important; max-height: 29px !important; }
 
         .coupon-right-brands-overlay .brand-logo-avon-word {
             font-size: 1.05rem;
@@ -1413,317 +1412,6 @@
        <img id="couponPngPreviewImg" src="" alt="Cupón PNG generado" class="img-fluid rounded-3 shadow border border-secondary" style="max-width: 540px;">
       </div>
       <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
-       <button type="button" class="btn btn-dark btn-sm fw-bold px-3 rounded-pill" onclick="downloadTicketPNG()"> <i class="bi bi-download me-1"></i> Descargar Ticket (PNG) </button> <button type="button" id="ticketWhatsAppBtn" class="btn btn-success btn-sm fw-bold px-3 rounded-pill"> <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp </button> <button type="button" class="btn btn-light btn-sm fw-bold px-3 rounded-pill border" data-bs-dismiss="modal"> Cerrar </button>
-      </div>
-     </div>
-    </div>
-   </div>
-  </div>
-  <!-- Modal para Vender Artículo desde Stock Propio con 1 Clic -->
-  <div class="modal fade" id="sellStockModal" tabindex="-1">
-   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-     <div class="modal-header bg-primary text-white">
-      <h5 class="modal-title"><i class="bi bi-bag-check me-2"></i>Vender Producto de Mi Stock</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-     </div>
-     <div class="modal-body p-4">
-      <input type="hidden" id="sellStockOrderId"> <input type="hidden" id="sellStockItemIndex">
-      <div class="p-2 bg-light rounded border mb-3">
-       <div class="small text-muted">Producto seleccionado:</div>
-       <div id="sellStockProductLabel" class="fw-bold"></div>
-       <div class="small text-secondary mt-1">
-        Disponibles en stock: <strong id="sellStockMaxQty">1</strong>
-       </div>
-      </div>
-      <div class="mb-2">
-       <label class="form-label fw-bold">Nombre del Cliente</label> <input type="text" id="sellStockClientName" list="savedClientsDatalist" class="form-control" placeholder="Ej: Laura Gómez" oninput="handleSellStockClientAutocomplete(this.value)" onchange="handleSellStockClientAutocomplete(this.value)" required>
-      </div>
-      <div class="mb-2">
-       <label class="form-label">WhatsApp del Cliente (opcional)</label> <input type="text" id="sellStockClientPhone" class="form-control" placeholder="Ej: 3815000000">
-      </div>
-      <div class="row g-2 mb-3">
-       <div class="col-4">
-        <label class="form-label fw-bold">Cantidad</label> <input type="number" id="sellStockQty" class="form-control" value="1" min="1">
-       </div>
-       <div class="col-8">
-        <label class="form-label fw-bold">Precio Final por Unidad ($)</label> <input type="number" id="sellStockUnitPrice" class="form-control" step="0.01" required>
-       </div>
-      </div>
-      <div class="form-check form-switch">
-       <input class="form-check-input" type="checkbox" id="sellStockMarkPaid"> <label class="form-check-label fw-semibold" for="sellStockMarkPaid">Marcar como pagado en el momento</label>
-      </div>
-     </div>
-     <div class="modal-footer bg-light">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-success fw-bold" onclick="confirmSellFromStock()"><i class="bi bi-check2-circle me-1"></i> Confirmar Venta</button>
-     </div>
-    </div>
-   </div>
-  </div>
-  <!-- Modal para Registrar Pago de Factura a la Empresa -->
-  <div class="modal fade" id="invoicePaymentModal" tabindex="-1">
-   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-     <div class="modal-header bg-dark text-white">
-      <h5 class="modal-title"><i class="bi bi-receipt me-2"></i>Pagar Factura a la Empresa</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-     </div>
-     <div class="modal-body p-4">
-      <input type="hidden" id="invCampaignId">
-      <div class="mb-3">
-       <label class="form-label text-muted">Campaña:</label>
-       <h4 id="invCampaignName" class="fw-bold"></h4>
-      </div>
-      <div class="mb-3">
-       <label class="form-label fw-bold">Monto Total de la Factura a Pagar ($)</label> <input type="number" id="invAmount" class="form-control form-control-lg" placeholder="Ej: 107812.02" step="0.01" required>
-      </div>
-     </div>
-     <div class="modal-footer bg-light">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-danger" onclick="confirmInvoicePayment()"><i class="bi bi-dash-circle me-1"></i> Registrar Saldo Negativo</button>
-     </div>
-    </div>
-   </div>
-  </div>
-  <!-- Modal para Registrar Pago de Cliente -->
-  <div class="modal fade" id="paymentModal" tabindex="-1">
-   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-     <div class="modal-header bg-success text-white">
-      <h5 class="modal-title"><i class="bi bi-cash-coin me-2"></i>Registrar Pago de Cliente</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-     </div>
-     <div class="modal-body p-4">
-      <input type="hidden" id="payOrderId">
-      <div class="mb-3">
-       <label class="form-label text-muted">Cliente:</label>
-       <h4 id="payClientName" class="fw-bold"></h4>
-       <span class="small text-secondary">Saldo Actual Pendiente: <strong id="payCurrentDebt" class="text-danger"></strong></span>
-      </div>
-      <div class="mb-3">
-       <label class="form-label fw-bold">Monto a Abonar ($)</label> <input type="number" id="payAmount" class="form-control form-control-lg" placeholder="Ej: 5000" step="0.01" required>
-      </div>
-      <div class="mb-3">
-       <label class="form-label fw-bold">Método de Pago</label> <select id="payMethod" class="form-select" onchange="toggleNaturaPaySimulator()"> <option value="Efectivo">Efectivo 💵</option> <option value="Transferencia">Transferencia / Mercado Pago 📱</option> <option value="Natura Pay (Link de Pago)">Link de Pago — Natura Pay 💳</option> </select>
-      </div>
-      <div id="naturaPaySimulatorBox" class="p-3 rounded border bg-light d-none mb-2">
-       <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold small" style="color: #1B5E20;"> <i class="bi bi-credit-card-2-front me-1"></i> Simulador Natura Pay </span> <span class="badge bg-warning text-dark" style="font-size: 10px;">Acredita en 48 hs hábiles</span>
-       </div>
-       <div class="row g-2 mb-2">
-        <div class="col-md-6">
-         <label class="form-label small fw-semibold mb-1">Tipo de tarjeta / comisión:</label> <select id="naturaPayCardType" class="form-select form-select-sm" onchange="updateNaturaPaySimulation()"> <option value="debit">Débito (2,9% + IVA)</option> <option value="credit">Crédito (4,9% + IVA)</option> </select>
-        </div>
-        <div class="col-md-6">
-         <label class="form-label small fw-semibold mb-1">¿Quién asume el recargo del link?</label> <select id="naturaPayPassFeeToClient" class="form-select form-select-sm" onchange="updateNaturaPaySimulation()"> <option value="no">Lo absorbo yo (recibís menos)</option> <option value="yes">Lo suma al link (recibís el 100%)</option> </select>
-        </div>
-       </div>
-       <div class="p-2 bg-white rounded border small mb-2">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-         <span class="text-muted">Monto a incluir en el link:</span> <strong id="npLinkAmount" class="text-dark fs-6">$0.00</strong>
-        </div>
-        <div class="d-flex justify-content-between align-items-center">
-         <span class="text-muted">¿Cuánto vas a recibir? <span id="npFeeLabel" class="text-danger fw-semibold">(2.9% + IVA)</span>:</span> <strong id="npNetReceived" class="text-success fs-6">$0.00</strong>
-        </div>
-        <div class="text-muted mt-1" style="font-size: 10px;">* Monto estimado sujeto a retenciones. El recargo de cuotas lo asume directamente quien paga.</div>
-       </div>
-       <div class="small">
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-         <span class="fw-bold text-secondary">Valores de las cuotas para el cliente:</span>
-         <div class="d-flex align-items-center gap-1" style="font-size: 11px;">
-          <label for="naturaPayCfteaInput" class="text-muted fw-semibold mb-0">CFTEA (%):</label> <input type="number" id="naturaPayCfteaInput" class="form-control form-control-sm py-0 px-1 text-end fw-bold" style="width: 68px;" value="57.87" step="0.01" min="0" oninput="updateNaturaPaySimulation()">
-         </div>
-        </div>
-        <div class="d-flex justify-content-between py-1 border-bottom">
-         <span><strong>1 x</strong> <span id="np1Installment">$0.00</span></span> <span class="text-success fw-semibold">Sin interés (<span id="np1Total">$0.00</span>)</span>
-        </div>
-        <div class="d-flex justify-content-between py-1 border-bottom">
-         <span><strong>3 x</strong> <span id="np3Installment">$0.00</span></span> <span class="text-muted">CFTEA <span id="np3CfteaLabel">57.87%</span> • Total: <strong class="text-dark" id="np3Total">$0.00</strong></span>
-        </div>
-        <div class="d-flex justify-content-between pt-1">
-         <span><strong>6 x</strong> <span id="np6Installment">$0.00</span></span> <span class="text-muted">CFTEA <span id="np6CfteaLabel">57.87%</span> • Total: <strong class="text-dark" id="np6Total">$0.00</strong></span>
-        </div>
-       </div>
-      </div>
-     </div>
-     <div class="modal-footer bg-light">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-success" onclick="confirmPayment()"><i class="bi bi-check-circle me-1"></i> Guardar Pago</button>
-     </div>
-    </div>
-   </div>
-  </div>
-  <!-- Modal Historial de Pagos del Cliente -->
-  <div class="modal fade" id="paymentHistoryModal" tabindex="-1">
-   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-     <div class="modal-header bg-dark text-white">
-      <h5 class="modal-title"><i class="bi bi-clock-history me-2 text-warning"></i>Historial de Pagos del Cliente</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-     </div>
-     <div class="modal-body p-4">
-      <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
-       <div>
-        <div class="small text-muted">Cliente</div>
-        <h5 id="histClientName" class="fw-bold mb-0">-</h5>
-        <span id="histCampaignBadge" class="badge bg-secondary mt-1">-</span>
-       </div>
-       <div class="text-end small">
-        <div>
-         Total Pedido: <strong id="histTotalOrder">$0.00</strong>
-        </div>
-        <div class="text-success">
-         Total Abonado: <strong id="histTotalPaid">$0.00</strong>
-        </div>
-        <div class="text-danger">
-         Saldo Pendiente: <strong id="histRemainingBalance">$0.00</strong>
-        </div>
-       </div>
-      </div>
-      <div class="table-responsive">
-       <table class="table table-sm table-hover align-middle mb-0">
-        <thead class="table-light">
-         <tr>
-          <th>Fecha y Hora</th>
-          <th>Medio de Pago</th>
-          <th class="text-end">Importe</th>
-         </tr>
-        </thead>
-        <tbody id="paymentHistoryTableBody"></tbody>
-       </table>
-      </div>
-     </div>
-     <div class="modal-footer bg-light">
-      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-     </div>
-    </div>
-   </div>
-  </div>
-  <!-- Modal Campaña -->
-  <div class="modal fade" id="campaignModal" tabindex="-1">
-   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content">
-     <div class="modal-header bg-dark text-white">
-      <h5 class="modal-title" id="modalCampaignTitle">Configurar Campaña</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-     </div>
-     <div class="modal-body p-4">
-      <form id="campaignForm">
-       <input type="hidden" id="campId">
-       <div class="row g-3 mb-3">
-        <div class="col-md-6">
-         <label class="form-label fw-bold">Nombre de la Campaña / Ciclo</label> <input type="text" id="campName" class="form-control" placeholder="Ej: C17" required>
-        </div>
-        <div class="col-md-6">
-         <label class="form-label fw-bold">Estado</label> <select id="campStatus" class="form-select"> <option value="Activa">Activa (Tomando Pedidos)</option> <option value="Enviada">Enviada a la Empresa</option> <option value="Cerrada">Cerrada / Entregada</option> </select>
-        </div>
-       </div>
-       <div class="row g-3 mb-3 p-3 bg-light rounded border">
-        <div class="col-md-6">
-         <label class="form-label small fw-bold">Fecha de Inicio</label> <input type="date" id="startDate" class="form-control" required>
-        </div>
-        <div class="col-md-6">
-         <label class="form-label small fw-bold">Fecha de Cierre</label> <input type="date" id="endDate" class="form-control" required>
-        </div>
-       </div>
-       <div class="row g-3 mb-3 p-3 bg-light rounded border">
-        <div class="col-md-6">
-         <label class="form-label small fw-bold">Costo de Envío de Campaña ($)</label> <input type="number" id="campShippingCost" class="form-control" value="4612" min="0" step="0.01" placeholder="Ej: 4612">
-        </div>
-        <div class="col-md-6 d-flex align-items-end">
-         <div class="small text-muted">Se suma al costo mayorista de los productos de la campaña (podés editarlo si cambia).</div>
-        </div>
-       </div>
-       <div class="mb-3 p-3 bg-light rounded border">
-        <h6 class="fw-bold text-secondary mb-2">Links a Catálogos Digitales</h6>
-        <div class="mb-2">
-         <input type="url" id="linkNatura" class="form-control form-control-sm" placeholder="Link Natura">
-        </div>
-        <div class="mb-2">
-         <input type="url" id="linkAvon" class="form-control form-control-sm" placeholder="Link Avon">
-        </div>
-        <div class="mb-0">
-         <input type="url" id="linkCasa" class="form-control form-control-sm" placeholder="Link Casa &amp; Estilo">
-        </div>
-       </div>
-      </form>
-     </div>
-     <div class="modal-footer bg-light">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-success" onclick="saveCampaign()">Guardar Campaña</button>
-     </div>
-    </div>
-   </div>
-  </div>
- <!-- Modal Ticket Digital Cliente -->
-  <div class="modal fade" id="clientTicketModal" tabindex="-1">
-   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 bg-transparent shadow-none">
-     <div class="modal-body p-2">
-      <div id="ticketCaptureArea" class="ticket-card-canvas">
-       <div class="ticket-inner">
-        <div class="ticket-brands-box">
-         <div class="brand-logo-pair" aria-label="Natura y AVON">
-          <span class="brand-logo-natura">
-           <img src="logoNatura.png" alt="natura" class="brand-logo-natura-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
-           <span class="brand-logo-natura-word fw-bold" style="display:none;">natura</span>
-          </span>
-          <span class="brand-logo-avon-word">AVON</span>
-         </div>
-        </div>
-        <div class="ticket-details-box">
-         <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2" style="border-color: rgba(31,24,21,0.14) !important;">
-          <div>
-           <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6E5A52;">Cliente</div>
-           <div id="ticketClientName" class="fw-bold" style="font-size: 0.95rem;">-</div>
-          </div>
-          <div class="text-end">
-           <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6E5A52;">Campaña</div>
-           <div id="ticketCampaignName" class="fw-bold" style="font-size: 0.85rem; color: var(--avon-color);">-</div>
-          </div>
-         </div>
-         <div id="ticketItemsList" class="small mb-2" style="max-height: 170px; overflow-y: auto;"></div>
-         <div class="border-top pt-2" style="border-color: rgba(31,24,21,0.18) !important;">
-          <div class="d-flex justify-content-between align-items-center">
-           <span class="fw-bold small">TOTAL A PAGAR:</span>
-           <span id="ticketTotalAmount" class="fw-bolder fs-5" style="color: var(--avon-color);">$0.00</span>
-          </div>
-          <div class="d-flex justify-content-between small text-muted mt-1" style="font-size: 11px;">
-           <span>Abonado: <strong id="ticketPaidAmount">$0.00</strong></span>
-           <span>Saldo: <strong id="ticketBalanceAmount">$0.00</strong></span>
-          </div>
-         </div>
-        </div>
-        <div class="ticket-thanks-title">GRACIAS</div>
-        <div class="text-center fw-semibold" style="font-size: 0.95rem; color: #1F1815;">por tu compra</div>
-        <div class="text-center fw-bold mt-1 mb-3" style="font-size: 1.1rem; color: #1F1815;">¡Que la disfrutes!</div>
-        <div class="row align-items-center g-2 pt-2 border-top" style="border-color: rgba(31,24,21,0.15) !important;">
-         <div class="col-5 text-center" style="font-size: 9px; line-height: 1.25; font-weight: 600;">
-          <div class="mb-1">ESCANEA EL QR Y ACCEDE A LAS REVISTAS INTERACTIVAS</div>
-          <img id="ticketQrImg" src="" alt="QR Revistas Interactivas" class="rounded border bg-white p-1" style="width: 68px; height: 68px; object-fit: contain;">
-         </div>
-         <div class="col-7 text-end pe-1">
-          <div class="ticket-signature">Euge Carol</div>
-          <div class="fw-semibold mt-1" style="font-size: 0.9rem;">
-           <i class="bi bi-whatsapp text-success"></i> 381-519-3109
-          </div>
-         </div>
-        </div>
-       </div>
-      </div>
-      <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
-       <button type="button" class="btn btn-dark btn-sm fw-bold px-3 rounded-pill" onclick="downloadTicketPNG()">
-        <i class="bi bi-download me-1"></i> Descargar Ticket (PNG)
-       </button>
-       <button type="button" id="ticketWhatsAppBtn" class="btn btn-success btn-sm fw-bold px-3 rounded-pill">
-        <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp
-       </button>
-       <button type="button" class="btn btn-light btn-sm fw-bold px-3 rounded-pill border" data-bs-dismiss="modal">
-        Cerrar
-       </button>
-      </div>
-     </div>
-    </div>
-   </div>
-  </div>
-      <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
        <button type="button" class="btn btn-warning fw-bold px-3 rounded-pill text-dark" onclick="downloadLoyaltyCouponPNG()"> <i class="bi bi-download me-1"></i> Descargar Cupón (PNG) </button> <button type="button" class="btn btn-success fw-bold px-3 rounded-pill" onclick="sendLoyaltyCouponWhatsApp()"> <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp </button> <button type="button" class="btn btn-outline-light btn-sm px-3 rounded-pill" data-bs-dismiss="modal"> Cerrar </button>
       </div>
      </div>
@@ -1969,9 +1657,6 @@
     <div class="modal-content border-0 bg-transparent shadow-none">
      <div class="modal-body p-2">
       <div id="ticketCaptureArea" class="ticket-card-canvas">
-       <svg class="ticket-wave-top" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M15 -10C18 65 65 100 105 135C145 170 120 220 185 235C215 242 245 225 255 215V-10H15Z" fill="#E39D34" /> <path d="M85 -10C82 48 125 80 135 128C145 172 110 198 155 218C190 234 235 210 255 198V-10H85Z" fill="#E45E27" /> <path d="M155 -10C150 32 182 60 185 102C188 138 170 162 205 176C228 185 245 176 258 168V-10H155Z" fill="#AE3820" />
-       </svg>
        <div class="ticket-inner">
         <div class="ticket-brands-box">
          <div class="brand-logo-pair" aria-label="Natura y AVON">
@@ -2374,7 +2059,7 @@
         
         function computeKitProration(comps, kitQty, totalKitCost) {
             const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
-            const safeKitCost = Math.max(0, Number(totalKitCost) || 0);
+            const safeKitCost = Number(totalKitCost) || 0;
 
             const prepared = (Array.isArray(comps) ? comps : []).map(c => {
                 const unitQty = Math.max(1, parseInt(c.qty, 10) || 1);
@@ -2406,7 +2091,6 @@
                     ...p.raw,
                     totalItemQty: p.totalItemQty,
                     refUnit: p.refUnit,
-                    refTotal: p.refTotal,
                     assignedCost,
                     unitCost,
                     discountPct
@@ -2415,8 +2099,8 @@
         }
 
         function computeSaleProfitAndMargin(salePriceTotal, costTotal) {
-            const sale = Math.max(0, Number(salePriceTotal) || 0);
-            const cost = Math.max(0, Number(costTotal) || 0);
+            const sale = Number(salePriceTotal) || 0;
+            const cost = Number(costTotal) || 0;
             const netProfit = sale - cost;
             const marginPct = sale > 0 ? (netProfit / sale) * 100 : 0;
             return {
@@ -2461,7 +2145,7 @@
             priorMovements = []
         }) {
             const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
-            const safePaidPerUnit = Math.max(0, Number(kitPaidPerUnit) || 0);
+            const safePaidPerUnit = Number(kitPaidPerUnit) || 0;
             const totalKitCost = safePaidPerUnit * safeKitQty;
             const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
             const proratedComps = computeKitProration(comps, safeKitQty, totalKitCost);
@@ -2485,7 +2169,6 @@
                     soldQty: dest === 'client' ? p.totalItemQty : 0,
                     personalQty: dest === 'personal' ? p.totalItemQty : 0,
                     recoveredAmount: saleAmt,
-                    refUnitPrice: p.refUnit,
                     unitCost: p.unitCost,
                     discountPct: p.discountPct,
                     distributions: [{
@@ -2515,7 +2198,6 @@
                 points: kitPts,
                 totalPoints: kitPts * safeKitQty,
                 price: totalKitRefValue,
-                referencePrice: totalKitRefValue,
                 unitCost: safePaidPerUnit,
                 discountPct: kitDiscountPct,
                 clientDiscountPct: 0,
@@ -2541,7 +2223,6 @@
                     points: 0,
                     totalPoints: 0,
                     price: p.refUnit,
-                    referencePrice: p.refUnit,
                     unitCost: p.unitCost,
                     discountPct: p.discountPct,
                     clientDiscountPct: 0,
@@ -4763,6 +4444,45 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             return text;
         }
 
+        function roundCanvasCorners(sourceCanvas, radiusPx) {
+            const out = document.createElement('canvas');
+            out.width = sourceCanvas.width;
+            out.height = sourceCanvas.height;
+            const ctx = out.getContext('2d');
+
+            const r = Math.min(radiusPx, out.width / 2, out.height / 2);
+            ctx.beginPath();
+            ctx.moveTo(r, 0);
+            ctx.arcTo(out.width, 0, out.width, out.height, r);
+            ctx.arcTo(out.width, out.height, 0, out.height, r);
+            ctx.arcTo(0, out.height, 0, 0, r);
+            ctx.arcTo(0, 0, out.width, 0, r);
+            ctx.closePath();
+            ctx.clip();
+
+            ctx.drawImage(sourceCanvas, 0, 0);
+            return out;
+        }
+
+        function canvasToPngBlob(canvas) {
+            return new Promise((resolve, reject) => {
+                canvas.toBlob((blob) => {
+                    if (blob) return resolve(blob);
+                    try {
+                        const dataUrl = canvas.toDataURL('image/png');
+                        const parts = dataUrl.split(',');
+                        const mime = parts[0].match(/:(.*?);/)[1];
+                        const raw = atob(parts[1]);
+                        const arr = new Uint8Array(raw.length);
+                        for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+                        resolve(new Blob([arr], { type: mime }));
+                    } catch (e) {
+                        reject(e);
+                    }
+                }, 'image/png');
+            });
+        }
+
         function openClientTicket(orderId) {
             const found = orders.find(o => o.id === orderId);
             if (!found) return;
@@ -4858,11 +4578,11 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 }
 
                 const scale = 2;
-                const canvas = await html2canvas(area, {
+                const rawCanvas = await html2canvas(area, {
                     scale,
                     useCORS: true,
                     allowTaint: false,
-                    backgroundColor: '#F3DFD8',
+                    backgroundColor: null,
                     width: Math.round(rect.width),
                     height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
                     windowWidth: document.documentElement.clientWidth || window.innerWidth,
@@ -4872,6 +4592,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         if (!clonedArea) return;
 
                         clonedArea.style.boxShadow = 'none';
+                        clonedArea.style.borderRadius = '18px';
+                        clonedArea.style.overflow = 'hidden';
                         clonedArea.style.width = `${Math.round(rect.width)}px`;
                         clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
                         if (!hasScrollableItems) {
@@ -4885,23 +4607,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                     }
                 });
 
-                const blob = await new Promise((resolve, reject) => {
-                    canvas.toBlob((b) => {
-                        if (b) return resolve(b);
-                        try {
-                            const dataUrl = canvas.toDataURL('image/png');
-                            const parts = dataUrl.split(',');
-                            const mime = parts[0].match(/:(.*?);/)[1];
-                            const raw = atob(parts[1]);
-                            const arr = new Uint8Array(raw.length);
-                            for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-                            resolve(new Blob([arr], { type: mime }));
-                        } catch (e) {
-                            reject(e);
-                        }
-                    }, 'image/png');
-                });
-
+                const canvas = roundCanvasCorners(rawCanvas, 18 * scale);
+                const blob = await canvasToPngBlob(canvas);
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
@@ -4911,7 +4618,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 link.click();
                 document.body.removeChild(link);
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
-                showToastMessage('¡Ticket descargado en PNG!');
+                showToastMessage('¡Ticket descargado en PNG con puntas redondeadas!');
             } catch (err) {
                 console.error('Error al exportar PNG:', err);
                 showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
@@ -4922,6 +4629,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 }
             }
         }
+
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
             const campaign = document.getElementById('orderCampaignSelect').value;
@@ -5187,17 +4895,19 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
 
             const rect = area.getBoundingClientRect();
             const scale = 2;
-            const canvas = await html2canvas(area, {
+            const rawCanvas = await html2canvas(area, {
                 scale,
                 useCORS: true,
                 allowTaint: false,
-                backgroundColor: '#F4E6E1',
+                backgroundColor: null,
                 width: Math.max(1, Math.round(rect.width)),
                 height: Math.max(1, Math.round(rect.height)),
                 onclone: (clonedDoc) => {
                     const clonedArea = clonedDoc.getElementById('couponCaptureArea');
                     if (!clonedArea) return;
                     clonedArea.style.boxShadow = 'none';
+                    clonedArea.style.borderRadius = '14px';
+                    clonedArea.style.overflow = 'hidden';
                     clonedArea.style.width = `${Math.round(rect.width)}px`;
                     clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
                     clonedArea.querySelectorAll('img').forEach(img => {
@@ -5207,22 +4917,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                     });
                 }
             });
-            return await new Promise((resolve, reject) => {
-                canvas.toBlob((blob) => {
-                    if (blob) return resolve(blob);
-                    try {
-                        const dataUrl = canvas.toDataURL('image/png');
-                        const parts = dataUrl.split(',');
-                        const mime = parts[0].match(/:(.*?);/)[1];
-                        const raw = atob(parts[1]);
-                        const arr = new Uint8Array(raw.length);
-                        for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-                        resolve(new Blob([arr], { type: mime }));
-                    } catch (e) {
-                        reject(e);
-                    }
-                }, 'image/png');
-            });
+            const canvas = roundCanvasCorners(rawCanvas, 14 * scale);
+            return await canvasToPngBlob(canvas);
         }
 
         async function downloadLoyaltyCouponPNG() {
@@ -5835,7 +5531,6 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const saleTotal = unitPrice * sellQty;
             const saleCost = isGiftItem ? 0 : (unitCost * sellQty);
             const { netProfit: saleProfit } = computeSaleProfitAndMargin(saleTotal, saleCost);
-            const refUnitPrice = Number(stockItem.referencePrice ?? stockItem.price) || unitPrice;
 
             const soldItem = {
                 isOwnStock: false,
@@ -5851,9 +5546,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 qty: sellQty,
                 points: 0,
                 totalPoints: 0,
-                referencePrice: refUnitPrice,
                 price: unitPrice,
-                unitCost,
                 clientDiscountPct: 0,
                 wholesaleDiscountPct: stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand),
                 finalClientPrice: saleTotal,
@@ -5889,7 +5582,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                             target: clientName,
                             qty: sellQty,
                             amount: saleTotal,
-                            cost: saleCost
+                            cost: (Number(hdr.cost) || 0) * sellQty / (tracker.reduce((sum, c) => sum + (Number(c.initialQty) || 0), 0) || 1)
                         });
                         hdr.kitComponentsTracker = tracker;
                         updatedOrderItems[headerIdx] = hdr;
@@ -5961,6 +5654,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 orders.unshift(normalizeOrderData({ id: targetOrderId, ...newSaleDoc }));
             }
 
+            const updatedItems = [...stockOrder.items];
             if (sellQty >= availableQty) {
                 updatedOrderItems.splice(itemIndex, 1);
             } else {
@@ -5968,21 +5662,20 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 updatedOrderItems[itemIndex] = {
                     ...stockItem,
                     qty: remainingQty,
-                    unitCost,
-                    cost: unitCost * remainingQty
+                    cost: isFromKit ? 0 : (unitCost * remainingQty)
                 };
             }
 
-            if (updatedOrderItems.length === 0) {
+            if (updatedItems.length === 0) {
                 if (db) {
                     await db.collection('orders').doc(orderId).delete();
                 } else {
                     orders = orders.filter(o => o.id !== orderId);
                 }
             } else {
-                const updatedTotal = updatedOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
-                const updatedProfit = updatedOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
-                const updatedCost = updatedOrderItems.reduce((a, i) => a + ((i.fromKitCode || i.fromKitSale || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+                const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+                const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+                const updatedCost = updatedItems.reduce((a, i) => a + ((i.fromKitCode || i.fromKitSale || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
                 const stockUpdatePayload = {
                     items: updatedOrderItems,
                     total: updatedTotal,
