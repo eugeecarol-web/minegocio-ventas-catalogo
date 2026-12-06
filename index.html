@@ -2133,54 +2133,71 @@
             const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
             if (isGift) return 0;
 
-            const savedCost = Number(item?.cost);
-            if (!Number.isNaN(savedCost) && savedCost > 0) return savedCost;
-
-            const savedUnitCost = Number(item?.unitCost);
-            if (!Number.isNaN(savedUnitCost) && savedUnitCost > 0) {
-                return Number((savedUnitCost * qty).toFixed(2));
-            }
-
             const isKitItem = Boolean(item?.fromKitCode || item?.fromKitSale || /^KIT-/i.test(String(item?.code || '').trim()));
-            if (!isKitItem) return 0;
-
             const allOrders = Array.isArray(orders) ? orders : [];
             const parentOrder = allOrders.find(ord =>
                 ord && ord.id !== currentOrder?.id && Array.isArray(ord.items) && ord.items.some(h =>
                     h?.isKitHeaderOnly && (
-                        (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
-                        (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                        (item?.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                        (item?.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
                     )
                 )
             );
             const hdr = parentOrder?.items?.find(h =>
                 h?.isKitHeaderOnly && (
-                    (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
-                    (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                    (item?.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                    (item?.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
                 )
             );
-            if (!hdr) return 0;
 
-            const tr = Array.isArray(hdr.kitComponentsTracker)
-                ? hdr.kitComponentsTracker.find(c => String(c.name || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase())
-                : null;
-            if (tr && Number(tr.unitCost) > 0) {
-                return Number((Number(tr.unitCost) * qty).toFixed(2));
+            // 1. Si existe tracker con unitCost guardado en el encabezado del kit, es la fuente más exacta del prorrateo
+            if (hdr && Array.isArray(hdr.kitComponentsTracker)) {
+                const tr = hdr.kitComponentsTracker.find(c =>
+                    String(c.name || '').trim().toLowerCase() === String(item?.name || '').trim().toLowerCase()
+                );
+                if (tr && Number(tr.unitCost) > 0) {
+                    return Number((Number(tr.unitCost) * qty).toFixed(2));
+                }
+                const trDist = Array.isArray(tr?.distributions)
+                    ? tr.distributions.find(d => Number(d.unitCost) > 0 || (Number(d.cost) > 0 && Number(d.qty) > 0))
+                    : null;
+                if (trDist) {
+                    const uCost = Number(trDist.unitCost) > 0
+                        ? Number(trDist.unitCost)
+                        : (Number(trDist.cost) / Math.max(1, Number(trDist.qty) || 1));
+                    return Number((uCost * qty).toFixed(2));
+                }
             }
 
-            const comps = parentOrder.items.filter(c =>
-                !c.isKitHeaderOnly && (
-                    (hdr.kitGroupId && c.kitGroupId === hdr.kitGroupId) ||
-                    (hdr.code && String(c.fromKitCode || '').trim() === String(hdr.code).trim())
-                )
-            );
-            const totalRef = comps.reduce((s, c) => s + (Math.max(0, Number(c.price) || 0) * Math.max(1, Number(c.qty) || 1)), 0);
-            const itemPrice = Math.max(0, Number(item.price) || 0);
-            const hdrCost = Math.max(0, Number(hdr.cost) || 0);
-            if (totalRef > 0 && itemPrice > 0 && hdrCost > 0) {
-                return Number(((hdrCost * (itemPrice / totalRef)) * qty).toFixed(2));
+            // 2. Si tenemos el encabezado del kit y precio de referencia, prorrateamos usando TODOS los ítems del kit (en kit + en pedidos de clientes)
+            if (hdr && Number(hdr.cost) > 0) {
+                const itemPrice = Math.max(0, Number(item?.price) || 0);
+                const kitQty = Math.max(1, parseInt(hdr.qty, 10) || 1);
+                const sameKitItems = [];
+                allOrders.forEach(ord => {
+                    if (!Array.isArray(ord?.items)) return;
+                    ord.items.forEach(c => {
+                        if (!c.isKitHeaderOnly && isItemLinkedToKit(c, hdr.kitGroupId, hdr.code)) {
+                            sameKitItems.push(c);
+                        }
+                    });
+                });
+                const totalRefAll = sameKitItems.reduce((s, c) => s + (Math.max(0, Number(c.price) || 0) * Math.max(1, Number(c.qty) || 1)), 0);
+                if (totalRefAll > 0 && itemPrice > 0) {
+                    return Number((((Number(hdr.cost) / kitQty) * (itemPrice / totalRefAll)) * qty).toFixed(2));
+                }
             }
-            return 0;
+
+            // 3. Fallback a costo unitario o total guardado en el ítem
+            const savedUnitCost = Number(item?.unitCost);
+            if (!Number.isNaN(savedUnitCost) && savedUnitCost > 0) {
+                return Number((savedUnitCost * qty).toFixed(2));
+            }
+
+            const savedCost = Number(item?.cost);
+            if (!Number.isNaN(savedCost) && savedCost > 0) return savedCost;
+
+            return isKitItem ? 0 : 0;
         }
 
         function getInheritedComponentCost(order, item) {
