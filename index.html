@@ -832,7 +832,7 @@
          <div class="form-text small mt-0">Se encarga en la campaña, suma puntos y costo mayorista, pero no figura como cobro ni deuda de cliente ($0 a cobrar).</div>
         </div>
         <div class="form-check form-switch mb-3 p-2 bg-warning bg-opacity-10 border border-warning rounded ps-5">
-         <input class="form-check-input" type="checkbox" role="switch" id="itemIsGift" onchange="handleItemModeSwitch('gift')"> <label class="form-check-label fw-bold text-dark" for="itemIsGift"> 🎁 Es un regalo de la compañía (100% Ganancia) </label>
+         <input class="form-check-input" type="checkbox" role="switch" id="itemIsGift" onchange="handleItemModeSwitch('gift')"> <label class="form-check-label fw-bold text-dark" for="itemIsGift"> 🏆 Es un premio de la compañía (100% Ganancia) </label>
          <div class="form-text small mt-0">Costo $0 y podés asignarlo a Stock Propio (incluso sin nombre de cliente).</div>
         </div>
         <div class="mb-2">
@@ -1070,7 +1070,7 @@
           <button type="button" class="btn btn-link p-0 fw-bold text-dark text-decoration-none fs-6 d-inline-flex align-items-center gap-1" data-bs-toggle="collapse" data-bs-target="#stockPersonalContent" aria-expanded="false" aria-controls="stockPersonalContent">
            <i class="bi bi-chevron-down small"></i> <i class="bi bi-person-heart text-success"></i> <span>Consumo Personal</span>
           </button>
-          <span class="badge bg-success bg-opacity-15 text-success border border-success" id="personalStockUnitsBadge">0 uds. personales</span>
+          <span class="badge bg-success text-white" id="personalStockUnitsBadge">0 uds. personales</span>
          </div>
         </div>
         <div id="stockPersonalContent" class="collapse mt-3">
@@ -1112,7 +1112,8 @@
       <ul class="nav nav-tabs mb-3" id="dashboardSubTabs" role="tablist">
        <li class="nav-item" role="presentation"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#dashCampaignView" type="button" role="tab"> <i class="bi bi-journal-bookmark me-1"></i>Por Campaña </button></li>
        <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashClientView" type="button" role="tab"> <i class="bi bi-people me-1"></i>Por Cliente </button></li>
-       <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashGiftsView" type="button" role="tab"> <i class="bi bi-gift me-1"></i>Regalos </button></li>
+       <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashGiftsSentView" type="button" role="tab"> <i class="bi bi-gift me-1"></i>Regalos </button></li>
+       <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashGiftsView" type="button" role="tab"> <i class="bi bi-trophy me-1"></i>Premios </button></li>
        <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashOwnStockView" type="button" role="tab"> <i class="bi bi-box-seam me-1"></i>Stock Propio </button></li>
        <li class="nav-item" role="presentation"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#dashPersonalView" type="button" role="tab"> <i class="bi bi-person-heart me-1"></i>Consumo Personal </button></li>
       </ul>
@@ -1153,13 +1154,30 @@
          </table>
         </div>
        </div>
+       <div class="tab-pane fade" id="dashGiftsSentView" role="tabpanel">
+        <div class="row g-2 mb-3" id="dashGiftsSentSummaryRow"></div>
+        <div class="table-responsive">
+         <table class="table table-hover table-sm align-middle mb-0">
+          <thead class="table-light">
+           <tr>
+            <th>Para Quién (Destino)</th>
+            <th>Producto</th>
+            <th>Marca</th>
+            <th>Campaña</th>
+            <th class="text-center">Cant.</th>
+           </tr>
+          </thead>
+          <tbody id="dashGiftsSentTableBody"></tbody>
+         </table>
+        </div>
+       </div>
        <div class="tab-pane fade" id="dashGiftsView" role="tabpanel">
         <div class="row g-2 mb-3" id="dashGiftsSummaryRow"></div>
         <div class="table-responsive">
          <table class="table table-hover table-sm align-middle mb-0">
           <thead class="table-light">
            <tr>
-            <th>Producto / Regalo</th>
+            <th>Producto / Premio</th>
             <th>Marca</th>
             <th>Campaña</th>
             <th>Destino / Cliente</th>
@@ -2221,7 +2239,7 @@
             const totalPts = isOwnStock ? 0 : (unitPts * qty);
 
             document.getElementById('previewWholesaleDiscount').textContent = isGift
-                ? '100% (Regalo)'
+                ? '100% (Premio)'
                 : (isKitComponent ? `${wholesaleDiscountPct}% (Prorrateo Kit)` : `${wholesaleDiscountPct}%`);
             document.getElementById('previewItemPoints').textContent = `${totalPts} pts`;
             document.getElementById('previewProfit').textContent = isOwnStock
@@ -2229,7 +2247,7 @@
                 : (isPersonalUse ? '$0.00 (Consumo Personal)' : `$${profit.toFixed(2)}`);
             document.getElementById('previewCost').textContent = `$${wholesaleCost.toFixed(2)}`;
             document.getElementById('previewFinalClientPrice').textContent = isOwnStock
-                ? (isGift ? '$0.00 (Regalo a Stock)' : '$0.00 (Stock Propio)')
+                ? (isGift ? '$0.00 (Premio a Stock)' : '$0.00 (Stock Propio)')
                 : (isPersonalUse ? '$0.00 (Consumo Personal)' : `$${finalClientPrice.toFixed(2)}`);
         }
 
@@ -3234,10 +3252,23 @@
                 .sort((a, b) => b.total - a.total);
 
             const giftRows = [];
+            const giftsSentRows = [];
             const ownStockMap = {};
             const personalRows = [];
 
             normOrders.forEach(o => {
+                if (o.isGiftDelivery || o.lastPaymentMethod === 'Regalo ($0)') {
+                    (o.items || []).forEach(it => {
+                        giftsSentRows.push({
+                            recipient: o.clientName || 'Regalo Entregado',
+                            phone: o.clientPhone || '',
+                            name: it.name || 'Producto',
+                            brand: it.brand || 'Natura',
+                            campaign: o.campaign || '-',
+                            qty: Math.max(1, parseInt(it.qty, 10) || 1)
+                        });
+                    });
+                }
                 (o.items || []).forEach(it => {
                     const qty = Math.max(1, parseInt(it.qty, 10) || 1);
                     const isGift = Boolean(it.isGift ?? it.isCompanyGift);
@@ -3297,6 +3328,7 @@
             const totalPendingAll = campaignRows.reduce((s, r) => s + r.pending, 0);
             const totalGiftsUnits = giftRows.reduce((s, r) => s + r.qty, 0);
             const totalGiftsRefValue = giftRows.reduce((s, r) => s + r.refValue, 0);
+            const totalGiftsSentUnits = giftsSentRows.reduce((s, r) => s + r.qty, 0);
             const totalStockUnits = ownStockRows.reduce((s, r) => s + r.qty, 0);
             const totalStockPotentialProfit = ownStockRows.reduce((s, r) => s + (r.potentialSale - r.cost), 0);
             const totalPersonalUnits = personalRows.reduce((s, r) => s + r.qty, 0);
@@ -3305,23 +3337,23 @@
             kpiContainer.innerHTML = `
                 <div class="col-6 col-lg">
                     <div class="kpi-metric-card kpi-terracotta h-100">
-                        <div class="kpi-metric-label">Vendido en Campañas</div>
+                        <div class="kpi-metric-label">Vendido</div>
                         <div class="kpi-metric-value mt-1">$${totalSoldAll.toFixed(2)}</div>
                         <div class="small text-danger mt-1">Por cobrar: <strong>$${totalPendingAll.toFixed(2)}</strong></div>
                     </div>
                 </div>
                 <div class="col-6 col-lg">
                     <div class="kpi-metric-card kpi-wine h-100">
-                        <div class="kpi-metric-label">Clientes Activos</div>
-                        <div class="kpi-metric-value mt-1" style="color: var(--avon-color);">${clientRows.length}</div>
-                        <div class="small text-muted mt-1">Con saldo: <strong>${clientRows.filter(c => c.pending > 0).length}</strong></div>
+                        <div class="kpi-metric-label">🎁 Regalos</div>
+                        <div class="kpi-metric-value mt-1">${totalGiftsSentUnits} uds.</div>
+                        <div class="small text-muted mt-1">A otras personas</div>
                     </div>
                 </div>
                 <div class="col-6 col-lg">
                     <div class="kpi-metric-card kpi-gold h-100">
-                        <div class="kpi-metric-label">🎁 Regalos Recibidos</div>
+                        <div class="kpi-metric-label">🏆 Premios</div>
                         <div class="kpi-metric-value mt-1">${totalGiftsUnits} uds.</div>
-                        <div class="small text-success mt-1">Valor ref.: <strong>$${totalGiftsRefValue.toFixed(2)}</strong></div>
+                        <div class="small text-success mt-1">Ref.: <strong>$${totalGiftsRefValue.toFixed(2)}</strong></div>
                     </div>
                 </div>
                 <div class="col-6 col-lg">
@@ -3339,6 +3371,28 @@
                     </div>
                 </div>
             `;
+
+            const giftsSentSummary = document.getElementById('dashGiftsSentSummaryRow');
+            const giftsSentBody = document.getElementById('dashGiftsSentTableBody');
+            if (giftsSentSummary) {
+                giftsSentSummary.innerHTML = `
+                    <div class="col-md-6"><div class="p-2 rounded border bg-light small">Total regalado a otras personas: <strong>${totalGiftsSentUnits} ud(s).</strong></div></div>
+                    <div class="col-md-6"><div class="p-2 rounded border bg-light small">Destinatarios registrados: <strong>${giftsSentRows.length}</strong></div></div>
+                `;
+            }
+            if (giftsSentBody) {
+                giftsSentBody.innerHTML = giftsSentRows.length === 0
+                    ? `<tr><td colspan="5" class="text-center text-muted py-3">No hay regalos entregados a otras personas en este filtro.</td></tr>`
+                    : giftsSentRows.map(g => `
+                        <tr>
+                            <td class="fw-bold">${escapeHtml(g.recipient)}${g.phone ? `<div class="small text-muted">${escapeHtml(g.phone)}</div>` : ''}</td>
+                            <td class="fw-semibold">${escapeHtml(g.name)}</td>
+                            <td><span class="badge ${g.brand === 'Natura' ? 'badge-natura' : (g.brand === 'Avon' ? 'badge-avon' : 'badge-casa')}">${escapeHtml(g.brand)}</span></td>
+                            <td><span class="badge bg-secondary">${escapeHtml(g.campaign)}</span></td>
+                            <td class="text-center fw-bold">${g.qty}</td>
+                        </tr>
+                    `).join('');
+            }
 
             const campBody = document.getElementById('dashCampaignTableBody');
             if (campBody) {
@@ -3380,13 +3434,13 @@
                 const giftsToStock = giftRows.filter(g => g.recipient === 'Stock Propio').reduce((s, g) => s + g.qty, 0);
                 const giftsToClientsOrSelf = totalGiftsUnits - giftsToStock;
                 giftsSummary.innerHTML = `
-                    <div class="col-md-6"><div class="p-2 rounded border bg-light small">En Stock Propio (100% ganancia al vender): <strong>${giftsToStock} ud(s).</strong></div></div>
+                    <div class="col-md-6"><div class="p-2 rounded border bg-light small">Premios en Stock Propio (100% ganancia al vender): <strong>${giftsToStock} ud(s).</strong></div></div>
                     <div class="col-md-6"><div class="p-2 rounded border bg-light small">Asignados a clientes / uso propio: <strong>${giftsToClientsOrSelf} ud(s).</strong></div></div>
                 `;
             }
             if (giftsBody) {
                 giftsBody.innerHTML = giftRows.length === 0
-                    ? `<tr><td colspan="6" class="text-center text-muted py-3">No hay regalos registrados en este filtro.</td></tr>`
+                    ? `<tr><td colspan="6" class="text-center text-muted py-3">No hay premios registrados en este filtro.</td></tr>`
                     : giftRows.map(g => `
                         <tr>
                             <td class="fw-semibold">${g.name}</td>
@@ -3420,7 +3474,7 @@
                             : '<span class="badge bg-warning text-dark">Pendiente de llegada</span>';
                         return `
                             <tr>
-                                <td class="fw-semibold">${r.name} ${r.isGift ? '<span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>' : ''}</td>
+                                <td class="fw-semibold">${r.name} ${r.isGift ? '<span class="badge bg-warning text-dark ms-1">🏆 Premio</span>' : ''}</td>
                                 <td><span class="badge ${r.brand === 'Natura' ? 'badge-natura' : (r.brand === 'Avon' ? 'badge-avon' : 'badge-casa')}">${r.brand}</span></td>
                                 <td><span class="badge bg-secondary">${r.campaign}</span></td>
                                 <td class="text-center fw-bold">${r.qty}</td>
@@ -3448,7 +3502,7 @@
                     ? `<tr><td colspan="6" class="text-center text-muted py-3">No hay artículos de Consumo Personal en este filtro.</td></tr>`
                     : personalRows.map(r => `
                         <tr>
-                            <td class="fw-semibold">${r.name} ${r.isGift ? '<span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>' : ''}</td>
+                            <td class="fw-semibold">${r.name} ${r.isGift ? '<span class="badge bg-warning text-dark ms-1">🏆 Premio</span>' : ''}</td>
                             <td><span class="badge ${r.brand === 'Natura' ? 'badge-natura' : (r.brand === 'Avon' ? 'badge-avon' : 'badge-casa')}">${r.brand}</span></td>
                             <td><span class="badge bg-secondary">${r.campaign}</span></td>
                             <td class="text-center fw-bold">${r.qty}</td>
@@ -4692,7 +4746,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 if (item.isKitHeaderOnly) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Kit (Puntos)</span>`);
                 if (item.isOwnStock) specialBadges.push(`<span class="badge bg-info text-dark ms-1">📦 Stock</span>`);
                 if (item.isPersonalUse) specialBadges.push(`<span class="badge bg-success ms-1">🙋‍♀️ Consumo</span>`);
-                if (item.isGift && !item.isKitHeaderOnly && !item.fromOwnStock && !item.fromKitSale) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>`);
+                if (item.isGift && !item.isKitHeaderOnly && !item.fromOwnStock && !item.fromKitSale) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🏆 Premio</span>`);
 
                 tbody.innerHTML += `
                     <tr>
@@ -5000,7 +5054,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 renderOrderTable();
 
                 if (isAllGiftToStock) {
-                    showToastMessage('¡Regalo guardado en Mi Stock Propio con costo $0.00 (100% ganancia al venderse)!');
+                    showToastMessage('¡Premio guardado en Mi Stock Propio con costo $0.00 (100% ganancia al venderse)!');
                 } else if (isAllStock) {
                     showToastMessage('¡Productos guardados en Mi Stock Propio y sumados a la campaña!');
                 } else if (isAllPersonalUse) {
@@ -5596,15 +5650,17 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                                     <div class="text-muted">${pendingToRecover > 0 ? `Falta cubrir: $${pendingToRecover.toFixed(2)}` : '¡Costo del kit cubierto!'}</div>
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold me-1" onclick="openKitDistributionModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Ver distribución de productos del kit (solo lectura)">
-                                        <i class="bi bi-eye me-1"></i> Distribución
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold me-1" onclick="openEditUnpackedKitModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Modificar datos o distribución del kit">
-                                        <i class="bi bi-pencil me-1"></i> Modificar
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" onclick="cancelUnpackedKit('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Cancelar kit y revertir todos sus productos">
-                                        <i class="bi bi-x-circle me-1"></i> Cancelar
-                                    </button>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-dark btn-icon-action" onclick="openKitDistributionModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Ver distribución del kit" aria-label="Ver distribución del kit">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary btn-icon-action" onclick="openEditUnpackedKitModal('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Modificar kit" aria-label="Modificar kit">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger btn-icon-action" onclick="cancelUnpackedKit('${entry.orderId}', '${safeKitGroupId}', '${safeKitCode}')" title="Cancelar kit" aria-label="Cancelar kit">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         `;
@@ -5652,7 +5708,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                     const skuLabel = it.fromKitCode
                         ? `Kit ${it.fromKitCode}`
                         : (rawCode && !/^KIT-/i.test(rawCode) ? `SKU: ${rawCode}` : 'S/C');
-                    const giftBadge = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>` : '';
+                    const giftBadge = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
 
                     return `
                         <tr>
@@ -5759,7 +5815,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         const totalCost = isGiftItem ? 0 : (calculatedCost ?? ((Number(it.cost) || 0) || (isFromKit && sourceOrder ? getKitComponentAssignedCost(sourceOrder, it) : 0)));
                         const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                         const rawCode = String(it.code || '').trim();
-                        const giftTag = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>` : '';
+                        const giftTag = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
 
                         return `
                             <tr>
@@ -5767,7 +5823,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                                     <span class="badge ${brandBadge}">${escapeHtml(it.brand || 'Natura')}</span>
                                     <div class="small fw-bold text-secondary mt-1">${escapeHtml(it.fromKitCode ? `Kit ${it.fromKitCode}` : (rawCode ? `SKU: ${rawCode}` : 'S/C'))}</div>
                                 </td>
-                                <td class="fw-semibold">${escapeHtml(it.name)}${giftTag} <span class="badge bg-success bg-opacity-15 text-success border border-success ms-1">Uso propio</span></td>
+                                <td class="fw-semibold">${escapeHtml(it.name)}${giftTag} <span class="badge bg-success text-white ms-1">Uso propio</span></td>
                                 <td><span class="badge bg-light text-dark border">${escapeHtml(entry.campaign)}</span></td>
                                 <td class="text-center"><span class="badge bg-secondary">${qty}</span></td>
                                 <td class="text-danger fw-semibold">${totalCost.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</td>
