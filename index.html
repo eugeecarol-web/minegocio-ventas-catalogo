@@ -1652,7 +1652,7 @@
     </div>
    </div>
   </div>
-  <!-- Modal Ticket Digital Cliente -->
+ <!-- Modal Ticket Digital Cliente -->
   <div class="modal fade" id="clientTicketModal" tabindex="-1">
    <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 bg-transparent shadow-none">
@@ -1661,7 +1661,11 @@
        <div class="ticket-inner">
         <div class="ticket-brands-box">
          <div class="brand-logo-pair" aria-label="Natura y AVON">
-          <span class="brand-logo-natura"> <img src="logoNatura.png" alt="natura" class="brand-logo-natura-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';"> <span class="brand-logo-natura-word fw-bold" style="display:none;">natura</span> </span> <span class="brand-logo-avon-word">AVON</span>
+          <span class="brand-logo-natura">
+           <img src="logoNatura.png" alt="natura" class="brand-logo-natura-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+           <span class="brand-logo-natura-word fw-bold" style="display:none;">natura</span>
+          </span>
+          <span class="brand-logo-avon-word">AVON</span>
          </div>
         </div>
         <div class="ticket-details-box">
@@ -1678,10 +1682,12 @@
          <div id="ticketItemsList" class="small mb-2" style="max-height: 170px; overflow-y: auto;"></div>
          <div class="border-top pt-2" style="border-color: rgba(31,24,21,0.18) !important;">
           <div class="d-flex justify-content-between align-items-center">
-           <span class="fw-bold small">TOTAL A PAGAR:</span> <span id="ticketTotalAmount" class="fw-bolder fs-5" style="color: var(--avon-color);">$0.00</span>
+           <span class="fw-bold small">TOTAL A PAGAR:</span>
+           <span id="ticketTotalAmount" class="fw-bolder fs-5" style="color: var(--avon-color);">$0.00</span>
           </div>
           <div class="d-flex justify-content-between small text-muted mt-1" style="font-size: 11px;">
-           <span>Abonado: <strong id="ticketPaidAmount">$0.00</strong></span> <span>Saldo: <strong id="ticketBalanceAmount">$0.00</strong></span>
+           <span>Abonado: <strong id="ticketPaidAmount">$0.00</strong></span>
+           <span>Saldo: <strong id="ticketBalanceAmount">$0.00</strong></span>
           </div>
          </div>
         </div>
@@ -1702,6 +1708,21 @@
         </div>
        </div>
       </div>
+      <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+       <button type="button" class="btn btn-dark btn-sm fw-bold px-3 rounded-pill" onclick="downloadTicketPNG()">
+        <i class="bi bi-download me-1"></i> Descargar Ticket (PNG)
+       </button>
+       <button type="button" id="ticketWhatsAppBtn" class="btn btn-success btn-sm fw-bold px-3 rounded-pill">
+        <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp
+       </button>
+       <button type="button" class="btn btn-light btn-sm fw-bold px-3 rounded-pill border" data-bs-dismiss="modal">
+        Cerrar
+       </button>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
       <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
        <button type="button" class="btn btn-warning fw-bold px-3 rounded-pill text-dark" onclick="downloadLoyaltyCouponPNG()"> <i class="bi bi-download me-1"></i> Descargar Cupón (PNG) </button> <button type="button" class="btn btn-success fw-bold px-3 rounded-pill" onclick="sendLoyaltyCouponWhatsApp()"> <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp </button> <button type="button" class="btn btn-outline-light btn-sm px-3 rounded-pill" data-bs-dismiss="modal"> Cerrar </button>
       </div>
@@ -4779,17 +4800,23 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
 
             const campObj = campaigns.find(c => c.name === o.campaign);
             const qrTargetUrl = campObj?.linkNatura || campObj?.linkAvon || campObj?.linkCasa || 'https://www.natura.com.ar';
-            const qrEl = document.getElementById('ticketQrImg'); if (qrEl) qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(qrTargetUrl)}`;
+            const qrEl = document.getElementById('ticketQrImg');
+            if (qrEl) {
+                qrEl.crossOrigin = 'anonymous';
+                qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(qrTargetUrl)}`;
+            }
 
             const waBtn = document.getElementById('ticketWhatsAppBtn');
-            waBtn.onclick = () => {
-                const text = buildOrderWhatsAppText(o);
-                const phoneClean = String(o.clientPhone || '').replace(/\D/g, '');
-                const url = phoneClean
-                    ? `https://wa.me/${phoneClean}?text=${encodeURIComponent(text)}`
-                    : `https://wa.me/?text=${encodeURIComponent(text)}`;
-                window.open(url, '_blank');
-            };
+            if (waBtn) {
+                waBtn.onclick = () => {
+                    const text = buildOrderWhatsAppText(o);
+                    const phoneClean = String(o.clientPhone || '').replace(/\D/g, '');
+                    const url = phoneClean
+                        ? `https://wa.me/${phoneClean}?text=${encodeURIComponent(text)}`
+                        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+                    window.open(url, '_blank');
+                };
+            }
 
             new bootstrap.Modal(document.getElementById('clientTicketModal')).show();
         }
@@ -4834,7 +4861,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const canvas = await html2canvas(area, {
                     scale,
                     useCORS: true,
-                    allowTaint: true,
+                    allowTaint: false,
                     backgroundColor: '#F3DFD8',
                     width: Math.round(rect.width),
                     height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
@@ -4850,17 +4877,41 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         if (!hasScrollableItems) {
                             clonedArea.style.height = `${Math.round(rect.height)}px`;
                         }
+                        clonedArea.querySelectorAll('img').forEach(img => {
+                            if (img.complete && img.naturalWidth === 0) {
+                                img.style.display = 'none';
+                            }
+                        });
                     }
                 });
 
+                const blob = await new Promise((resolve, reject) => {
+                    canvas.toBlob((b) => {
+                        if (b) return resolve(b);
+                        try {
+                            const dataUrl = canvas.toDataURL('image/png');
+                            const parts = dataUrl.split(',');
+                            const mime = parts[0].match(/:(.*?);/)[1];
+                            const raw = atob(parts[1]);
+                            const arr = new Uint8Array(raw.length);
+                            for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+                            resolve(new Blob([arr], { type: mime }));
+                        } catch (e) {
+                            reject(e);
+                        }
+                    }, 'image/png');
+                });
+
+                const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
                 link.download = `ticket_natura_avon_${safeName}.png`;
-                link.href = canvas.toDataURL('image/png');
+                link.href = url;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
-                showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+                showToastMessage('¡Ticket descargado en PNG!');
             } catch (err) {
                 console.error('Error al exportar PNG:', err);
                 showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
@@ -4871,7 +4922,6 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 }
             }
         }
-
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
             const campaign = document.getElementById('orderCampaignSelect').value;
