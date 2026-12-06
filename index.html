@@ -2059,7 +2059,7 @@
         
         function computeKitProration(comps, kitQty, totalKitCost) {
             const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
-            const safeKitCost = Number(totalKitCost) || 0;
+            const safeKitCost = Math.max(0, Number(totalKitCost) || 0);
 
             const prepared = (Array.isArray(comps) ? comps : []).map(c => {
                 const unitQty = Math.max(1, parseInt(c.qty, 10) || 1);
@@ -2079,10 +2079,11 @@
             const totalUnits = prepared.reduce((sum, p) => sum + p.totalItemQty, 0) || 1;
 
             return prepared.map(p => {
-                const assignedCost = totalRefValue > 0
-                    ? (safeKitCost * (p.refTotal / totalRefValue))
-                    : (safeKitCost * (p.totalItemQty / totalUnits));
-                const unitCost = p.totalItemQty > 0 ? (assignedCost / p.totalItemQty) : 0;
+                const shareRatio = totalRefValue > 0
+                    ? (p.refTotal / totalRefValue)
+                    : (p.totalItemQty / totalUnits);
+                const assignedCost = Number((safeKitCost * shareRatio).toFixed(2));
+                const unitCost = p.totalItemQty > 0 ? Number((assignedCost / p.totalItemQty).toFixed(2)) : 0;
                 const discountPct = p.refUnit > 0
                     ? Math.max(0, Math.min(100, Number((((p.refUnit - unitCost) / p.refUnit) * 100).toFixed(2))))
                     : 0;
@@ -2091,6 +2092,8 @@
                     ...p.raw,
                     totalItemQty: p.totalItemQty,
                     refUnit: p.refUnit,
+                    refTotal: p.refTotal,
+                    sharePct: Number((shareRatio * 100).toFixed(1)),
                     assignedCost,
                     unitCost,
                     discountPct
@@ -2322,7 +2325,7 @@
 
                 const { netProfit: itemProfit } = isNonBillableItem
                     ? { netProfit: 0 }
-                    : computeSaleProfitAndMargin(itemFinal, itemCost);
+                    : computeSaleProfitAndMargin(itemFinal, isGift ? 0 : itemCost);
 
                 const itemPts = isKitHeaderOnly
                     ? (Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0)
@@ -2350,8 +2353,23 @@
             const total = isNonBillableOrder ? 0 : (savedTotal > 0 ? savedTotal : calcItems.total);
             const totalCost = calcItems.cost;
 
-            const savedProfit = Number(o.totalProfit ?? o.netProfit ?? o.profit ?? 0) || 0;
-            const totalProfit = isNonBillableOrder ? 0 : (savedProfit !== 0 ? savedProfit : (total - totalCost));
+            const computedClientProfit = items.reduce((sum, item) => {
+                const isNonBill = Boolean(item?.isOwnStock || item?.isPersonalUse || item?.isKitHeaderOnly);
+                if (isNonBill) return sum;
+                const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
+                const basePrice = Number(item?.price ?? item?.salePrice ?? item?.unitPrice ?? item?.amount ?? 0) || 0;
+                const clientDisc = Number(item?.clientDiscountPct ?? item?.discountPct ?? 0) || 0;
+                const brand = item?.brand || 'Natura';
+                const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
+                const wholesaleDisc = isGift ? 100 : (Number(item?.wholesaleDiscountPct) || getWholesaleDiscountForBrand(brand));
+                const hasSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '';
+                const itemCost = isGift ? 0 : (hasSavedCost ? (Number(item.cost) || 0) : ((basePrice * (1 - (wholesaleDisc / 100))) * qty));
+                const itemFinal = item?.finalClientPrice !== undefined && Number(item.finalClientPrice) > 0
+                    ? Number(item.finalClientPrice)
+                    : (basePrice * (1 - (clientDisc / 100)) * qty);
+                return sum + (itemFinal - itemCost);
+            }, 0);
+            const totalProfit = isNonBillableOrder ? 0 : computedClientProfit;
 
             const totalPoints = Number(o.totalPoints ?? calcItems.points) || 0;
             const paidAmount = Number(o.paidAmount ?? o.paid ?? 0) || 0;
@@ -3881,7 +3899,14 @@
 
             // 2. Construimos los nuevos ítems del kit con prorrateo por valor de referencia y descuento registrado
             const previousHeader = (kitOrder.items || []).find(it => it.isKitHeaderOnly && isItemLinkedToKit(it, kitGroupId, originalCode));
-            const priorMovements = [ ...(previousHeader?.kitMovementHistory || []), ...(previousHeader?.kitComponentsTracker || []).flatMap(c => (c.distributions || []).map(d => ({ ...d, product: c.name }))) ];
+            const priorMovements = [
+                ...(previousHeader?.kitMovementHistory || []),
+                ...(previousHeader?.kitComponentsTracker || []).flatMap(c =>
+                    (c.distributions || [])
+                        .filter(d => d.type === 'removed')
+                        .map(d => ({ ...d, product: c.name }))
+                )
+            ];
             const {
                 activeGroupId,
                 itemsToSave: newKitItems,
@@ -5418,12 +5443,52 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 if (headerIndex >= 0) {
                     const header = { ...updatedItems[headerIndex] };
                     const tracker = (header.kitComponentsTracker || []).map(component => {
-                        if (component.name !== targetItem.name) return component;
+                        if (String(component.name || '').trim().toLowerCase() !== String(targetItem.name || '').trim().toLowerCase()) {
+                            return component;
+                        }
+                        let qtyToReassign = qty;
+                        const updatedDists = [];
+                        (component.distributions || []).forEach(d => {
+                            if (d.type === 'stock' && qtyToReassign > 0) {
+                                const distQty = Number(d.qty) || 0;
+                                if (distQty <= qtyToReassign) {
+                                    qtyToReassign -= distQty;
+                                } else {
+                                    const remQty = distQty - qtyToReassign;
+                                    const unitC = distQty > 0 ? (Number(d.cost) || 0) / distQty : 0;
+                                    updatedDists.push({
+                                        ...d,
+                                        qty: remQty,
+                                        cost: Number((unitC * remQty).toFixed(2))
+                                    });
+                                    qtyToReassign = 0;
+                                }
+                            } else {
+                                updatedDists.push(d);
+                            }
+                        });
+
+                        const existingPersonalIdx = updatedDists.findIndex(d => d.type === 'personal');
+                        if (existingPersonalIdx >= 0) {
+                            updatedDists[existingPersonalIdx] = {
+                                ...updatedDists[existingPersonalIdx],
+                                qty: (Number(updatedDists[existingPersonalIdx].qty) || 0) + qty,
+                                cost: Number(((Number(updatedDists[existingPersonalIdx].cost) || 0) + assignedCost).toFixed(2))
+                            };
+                        } else {
+                            updatedDists.push({
+                                type: 'personal',
+                                target: 'Consumo Personal',
+                                qty,
+                                cost: assignedCost
+                            });
+                        }
+
                         return {
                             ...component,
                             remainingStockQty: Math.max(0, (Number(component.remainingStockQty) || 0) - qty),
                             personalQty: (Number(component.personalQty) || 0) + qty,
-                            distributions: [...(component.distributions || []), { type: 'personal', target: 'Consumo Personal', qty, cost: assignedCost }]
+                            distributions: updatedDists
                         };
                     });
                     updatedItems[headerIndex] = { ...header, kitComponentsTracker: tracker };
