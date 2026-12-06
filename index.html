@@ -2061,7 +2061,7 @@
         
         function computeKitProration(comps, kitQty, totalKitCost) {
             const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
-            const safeKitCost = Number(totalKitCost) || 0;
+            const safeKitCost = Math.max(0, Number(totalKitCost) || 0);
 
             const prepared = (Array.isArray(comps) ? comps : []).map(c => {
                 const unitQty = Math.max(1, parseInt(c.qty, 10) || 1);
@@ -2093,6 +2093,7 @@
                     ...p.raw,
                     totalItemQty: p.totalItemQty,
                     refUnit: p.refUnit,
+                    refTotal: p.refTotal,
                     assignedCost,
                     unitCost,
                     discountPct
@@ -2101,8 +2102,8 @@
         }
 
         function computeSaleProfitAndMargin(salePriceTotal, costTotal) {
-            const sale = Number(salePriceTotal) || 0;
-            const cost = Number(costTotal) || 0;
+            const sale = Math.max(0, Number(salePriceTotal) || 0);
+            const cost = Math.max(0, Number(costTotal) || 0);
             const netProfit = sale - cost;
             const marginPct = sale > 0 ? (netProfit / sale) * 100 : 0;
             return {
@@ -2147,7 +2148,7 @@
             priorMovements = []
         }) {
             const safeKitQty = Math.max(1, parseInt(kitQty, 10) || 1);
-            const safePaidPerUnit = Number(kitPaidPerUnit) || 0;
+            const safePaidPerUnit = Math.max(0, Number(kitPaidPerUnit) || 0);
             const totalKitCost = safePaidPerUnit * safeKitQty;
             const activeGroupId = kitGroupId || `kit_${kitSku}_${Date.now()}`;
             const proratedComps = computeKitProration(comps, safeKitQty, totalKitCost);
@@ -2171,6 +2172,7 @@
                     soldQty: dest === 'client' ? p.totalItemQty : 0,
                     personalQty: dest === 'personal' ? p.totalItemQty : 0,
                     recoveredAmount: saleAmt,
+                    refUnitPrice: p.refUnit,
                     unitCost: p.unitCost,
                     discountPct: p.discountPct,
                     distributions: [{
@@ -2200,6 +2202,7 @@
                 points: kitPts,
                 totalPoints: kitPts * safeKitQty,
                 price: totalKitRefValue,
+                referencePrice: totalKitRefValue,
                 unitCost: safePaidPerUnit,
                 discountPct: kitDiscountPct,
                 clientDiscountPct: 0,
@@ -2225,6 +2228,7 @@
                     points: 0,
                     totalPoints: 0,
                     price: p.refUnit,
+                    referencePrice: p.refUnit,
                     unitCost: p.unitCost,
                     discountPct: p.discountPct,
                     clientDiscountPct: 0,
@@ -4515,137 +4519,134 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             }));
         }
 
-       async function downloadTicketPNG() {
-    const area = document.getElementById('ticketCaptureArea');
-    if (!area || typeof html2canvas !== 'function') return;
+        async function downloadTicketPNG() {
+            const area = document.getElementById('ticketCaptureArea');
+            if (!area || typeof html2canvas !== 'function') return;
 
-    const itemsList = area.querySelector('#ticketItemsList');
-    const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
-    const prevOverflow = itemsList ? itemsList.style.overflowY : '';
+            const itemsList = area.querySelector('#ticketItemsList');
+            const prevMaxHeight = itemsList ? itemsList.style.maxHeight : '';
+            const prevOverflow = itemsList ? itemsList.style.overflowY : '';
 
-    try {
-        await waitForTicketAssetsReady(area);
+            try {
+                await waitForTicketAssetsReady(area);
 
-        // 1. Calculá los estilos antes de llamar a html2canvas
-        const computedAreaStyle = window.getComputedStyle(area);
-        const computedBgColor =
-            computedAreaStyle.backgroundColor && computedAreaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                ? computedAreaStyle.backgroundColor
-                : '#F4E6E1';
-        const computedBgImage = computedAreaStyle.backgroundImage;
+                const computedAreaStyle = window.getComputedStyle(area);
+                const computedBgColor =
+                    computedAreaStyle.backgroundColor && computedAreaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                        ? computedAreaStyle.backgroundColor
+                        : '#F4E6E1';
+                const computedBgImage = computedAreaStyle.backgroundImage;
 
-        const rect = area.getBoundingClientRect();
-        const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
+                const rect = area.getBoundingClientRect();
+                const hasScrollableItems = Boolean(itemsList && itemsList.scrollHeight > itemsList.clientHeight + 2);
 
-        if (hasScrollableItems && itemsList) {
-            itemsList.style.maxHeight = 'none';
-            itemsList.style.overflowY = 'visible';
-        }
-
-        const canvas = await html2canvas(area, {
-            scale: 2,
-            useCORS: true,
-            allowTaint: true,
-            backgroundColor: computedBgColor,
-            width: Math.round(rect.width),
-            height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
-            windowWidth: document.documentElement.clientWidth || window.innerWidth,
-            windowHeight: document.documentElement.clientHeight || window.innerHeight,
-            onclone: (clonedDoc) => {
-                const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
-                if (!clonedArea) return;
-
-                // 2. Pegá acá las líneas para conservar color base y degradado en el clon
-                clonedArea.style.backgroundColor = computedBgColor;
-                if (computedBgImage && computedBgImage !== 'none') {
-                    clonedArea.style.backgroundImage = computedBgImage;
+                if (hasScrollableItems && itemsList) {
+                    itemsList.style.maxHeight = 'none';
+                    itemsList.style.overflowY = 'visible';
                 }
 
-                clonedArea.style.boxShadow = 'none';
-                clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
-                clonedArea.style.width = `${Math.round(rect.width)}px`;
-                if (!hasScrollableItems) {
-                    clonedArea.style.height = `${Math.round(rect.height)}px`;
-                }
+                const scale = 2;
+                const canvas = await html2canvas(area, {
+                    scale,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: computedBgColor,
+                    width: Math.round(rect.width),
+                    height: hasScrollableItems ? Math.round(area.scrollHeight) : Math.round(rect.height),
+                    windowWidth: document.documentElement.clientWidth || window.innerWidth,
+                    windowHeight: document.documentElement.clientHeight || window.innerHeight,
+                    onclone: (clonedDoc) => {
+                        const clonedArea = clonedDoc.getElementById('ticketCaptureArea');
+                        if (!clonedArea) return;
 
-                clonedArea.querySelectorAll('*').forEach(el => {
-                    const computed = window.getComputedStyle(el);
-                    if (computed.backdropFilter && computed.backdropFilter !== 'none') {
-                        el.style.backdropFilter = 'none';
-                        el.style.webkitBackdropFilter = 'none';
+                        clonedArea.style.backgroundColor = computedBgColor;
+                        if (computedBgImage && computedBgImage !== 'none') {
+                            clonedArea.style.backgroundImage = computedBgImage;
+                        }
+
+                        clonedArea.style.boxShadow = 'none';
+                        clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
+                        clonedArea.style.width = `${Math.round(rect.width)}px`;
+                        if (!hasScrollableItems) {
+                            clonedArea.style.height = `${Math.round(rect.height)}px`;
+                        }
+
+                        clonedArea.querySelectorAll('*').forEach(el => {
+                            const computed = window.getComputedStyle(el);
+                            if (computed.backdropFilter && computed.backdropFilter !== 'none') {
+                                el.style.backdropFilter = 'none';
+                                el.style.webkitBackdropFilter = 'none';
+                            }
+                        });
+
+                        const clonedDetails = clonedArea.querySelector('.ticket-details-box');
+                        if (clonedDetails) {
+                            clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
+                        }
                     }
                 });
 
-                const clonedDetails = clonedArea.querySelector('.ticket-details-box');
-                if (clonedDetails) {
-                    clonedDetails.style.backgroundColor = 'rgba(255, 253, 251, 0.96)';
+                const ctx = canvas.getContext('2d');
+                const svgEl = area.querySelector('.ticket-wave-top');
+
+                if (ctx && svgEl) {
+                    const svgRect = svgEl.getBoundingClientRect();
+                    const areaRect = area.getBoundingClientRect();
+
+                    const offsetX = (svgRect.left - areaRect.left) * scale;
+                    const offsetY = (svgRect.top - areaRect.top) * scale;
+                    const drawW = svgRect.width * scale;
+                    const drawH = svgRect.height * scale;
+
+                    const clonedSvg = svgEl.cloneNode(true);
+                    clonedSvg.setAttribute('width', svgRect.width);
+                    clonedSvg.setAttribute('height', svgRect.height);
+
+                    const svgString = new XMLSerializer().serializeToString(clonedSvg);
+                    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                    const url = URL.createObjectURL(svgBlob);
+
+                    await new Promise((resolve) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            ctx.save();
+                            const radius = 18 * scale;
+                            const w = canvas.width;
+                            const h = canvas.height;
+                            ctx.beginPath();
+                            if (ctx.roundRect) ctx.roundRect(0, 0, w, h, radius);
+                            else ctx.rect(0, 0, w, h);
+                            ctx.clip();
+
+                            ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+                            ctx.restore();
+                            URL.revokeObjectURL(url);
+                            resolve();
+                        };
+                        img.onerror = () => {
+                            URL.revokeObjectURL(url);
+                            resolve();
+                        };
+                        img.src = url;
+                    });
+                }
+
+                const link = document.createElement('a');
+                const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
+                link.download = `ticket_natura_avon_${safeName}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
+            } catch (err) {
+                console.error('Error al exportar PNG:', err);
+                showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
+            } finally {
+                if (itemsList) {
+                    itemsList.style.maxHeight = prevMaxHeight;
+                    itemsList.style.overflowY = prevOverflow;
                 }
             }
-        });
-          // Justo después de obtener `canvas` con `await html2canvas(area, { ... })`:
-          const ctx = canvas.getContext('2d');
-          const scale = 2; // debe coincidir con `scale` de html2canvas
-          const svgEl = area.querySelector('.ticket-wave-top');
-          
-          if (ctx && svgEl) {
-              const svgRect = svgEl.getBoundingClientRect();
-              const areaRect = area.getBoundingClientRect();
-          
-              // Posición relativa dentro del ticket (multiplicada por scale)
-              const offsetX = (svgRect.left - areaRect.left) * scale;
-              const offsetY = (svgRect.top - areaRect.top) * scale;
-              const drawW = svgRect.width * scale;
-              const drawH = svgRect.height * scale;
-          
-              // Clona el SVG y le pone width/height explícitos para que el navegador lo serialice bien
-              const clonedSvg = svgEl.cloneNode(true);
-              clonedSvg.setAttribute('width', svgRect.width);
-              clonedSvg.setAttribute('height', svgRect.height);
-          
-              const svgString = new XMLSerializer().serializeToString(clonedSvg);
-              const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-              const url = URL.createObjectURL(svgBlob);
-          
-              await new Promise((resolve) => {
-                  const img = new Image();
-                  img.onload = () => {
-                      ctx.save();
-                      // Recorta dentro del borde redondeado de la tarjeta (18px * scale)
-                      const radius = 18 * scale;
-                      const w = canvas.width;
-                      const h = canvas.height;
-                      ctx.beginPath();
-                      ctx.roundRect ? ctx.roundRect(0, 0, w, h, radius) : ctx.rect(0, 0, w, h);
-                      ctx.clip();
-          
-                      ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-                      ctx.restore();
-                      URL.revokeObjectURL(url);
-                      resolve();
-                  };
-                  img.onerror = () => {
-                      URL.revokeObjectURL(url);
-                      resolve();
-                  };
-                  img.src = url;
-              });
-          }
-        const link = document.createElement('a');
-        const safeName = (activeTicketOrder?.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
-        link.download = `ticket_natura_avon_${safeName}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        showToastMessage('¡Ticket descargado en PNG idéntico a la vista!');
-    } catch (err) {
-        console.error('Error al exportar PNG:', err);
-        showToastMessage('No se pudo descargar el PNG. Probá nuevamente.', 'warning');
-    } finally {
-        if (itemsList) {
-            itemsList.style.maxHeight = prevMaxHeight;
-            itemsList.style.overflowY = prevOverflow;
         }
-    }
-}
 
         async function saveOrderAndSendWhatsApp() {
             const editingId = document.getElementById('editingOrderId').value;
@@ -5524,6 +5525,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const saleTotal = unitPrice * sellQty;
             const saleCost = isGiftItem ? 0 : (unitCost * sellQty);
             const { netProfit: saleProfit } = computeSaleProfitAndMargin(saleTotal, saleCost);
+            const refUnitPrice = Number(stockItem.referencePrice ?? stockItem.price) || unitPrice;
 
             const soldItem = {
                 isOwnStock: false,
@@ -5539,7 +5541,9 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 qty: sellQty,
                 points: 0,
                 totalPoints: 0,
+                referencePrice: refUnitPrice,
                 price: unitPrice,
+                unitCost,
                 clientDiscountPct: 0,
                 wholesaleDiscountPct: stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand),
                 finalClientPrice: saleTotal,
@@ -5575,7 +5579,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                             target: clientName,
                             qty: sellQty,
                             amount: saleTotal,
-                            cost: (Number(hdr.cost) || 0) * sellQty / (tracker.reduce((sum, c) => sum + (Number(c.initialQty) || 0), 0) || 1)
+                            cost: saleCost
                         });
                         hdr.kitComponentsTracker = tracker;
                         updatedOrderItems[headerIdx] = hdr;
@@ -5647,7 +5651,6 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 orders.unshift(normalizeOrderData({ id: targetOrderId, ...newSaleDoc }));
             }
 
-            const updatedItems = [...stockOrder.items];
             if (sellQty >= availableQty) {
                 updatedOrderItems.splice(itemIndex, 1);
             } else {
@@ -5655,20 +5658,21 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 updatedOrderItems[itemIndex] = {
                     ...stockItem,
                     qty: remainingQty,
-                    cost: isFromKit ? 0 : (unitCost * remainingQty)
+                    unitCost,
+                    cost: unitCost * remainingQty
                 };
             }
 
-            if (updatedItems.length === 0) {
+            if (updatedOrderItems.length === 0) {
                 if (db) {
                     await db.collection('orders').doc(orderId).delete();
                 } else {
                     orders = orders.filter(o => o.id !== orderId);
                 }
             } else {
-                const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
-                const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
-                const updatedCost = updatedItems.reduce((a, i) => a + ((i.fromKitCode || i.fromKitSale || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
+                const updatedTotal = updatedOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
+                const updatedProfit = updatedOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
+                const updatedCost = updatedOrderItems.reduce((a, i) => a + ((i.fromKitCode || i.fromKitSale || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
                 const stockUpdatePayload = {
                     items: updatedOrderItems,
                     total: updatedTotal,
