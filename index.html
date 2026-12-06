@@ -1068,8 +1068,10 @@
         <h4 class="mb-0 fw-bold"><i class="bi bi-speedometer2 me-2 text-primary"></i>Dashboard de Control y Resumen</h4>
         <small class="text-muted">Indicadores útiles filtrados por campaña para tomar decisiones rápidas.</small>
        </div>
-       <div class="d-flex align-items-center gap-2">
+       <div class="d-flex flex-wrap align-items-center gap-2">
         <label for="dashboardCampaignFilter" class="small fw-bold text-secondary mb-0">Campaña:</label> <select id="dashboardCampaignFilter" class="form-select form-select-sm fw-bold" style="min-width: 170px;" onchange="renderModule5Dashboard()"> <option value="">Todas las campañas</option> </select>
+        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="exportBackupJson()" title="Descargar respaldo JSON de campañas y pedidos"><i class="bi bi-cloud-download me-1"></i>Respaldo JSON</button>
+        <label class="btn btn-sm btn-outline-secondary fw-semibold mb-0" title="Restaurar respaldo JSON"><i class="bi bi-cloud-upload me-1"></i>Importar JSON<input type="file" id="importBackupJsonInput" accept="application/json,.json" class="d-none" onchange="importBackupJson(event)"></label>
        </div>
       </div>
       <div class="row g-3 mb-4" id="dashboardKpiCards"></div>
@@ -1758,6 +1760,97 @@
         let currentOrderItems = [];
         let currentRevellerDiscount = parseInt(localStorage.getItem('reveller_tier')) || 25;
         let activeTicketOrder = null;
+
+                function escapeHtml(val) {
+            return String(val ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[ch]));
+        }
+
+        function recalculateOrderTotals(itemsList = []) {
+            const safeItems = Array.isArray(itemsList) ? itemsList : [];
+            const isAllStock = safeItems.length > 0 && safeItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
+            const isAllPersonalUse = safeItems.length > 0 && safeItems.every(i => i.isPersonalUse);
+            return {
+                isAllStock,
+                isAllPersonalUse,
+                total: safeItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
+                totalProfit: safeItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
+                totalCost: safeItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
+                totalPoints: safeItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
+            };
+        }
+
+        function refreshAllViews() {
+            renderCampaigns();
+            renderCollections();
+            renderOwnStock();
+            renderModule5Dashboard();
+        }
+
+                function exportBackupJson() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                app: 'minegocio-ventas-catalogo',
+                revellerTier: currentRevellerDiscount,
+                campaigns,
+                orders
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `respaldo_catalogo_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            showToastMessage('Respaldo JSON descargado correctamente.');
+        }
+
+        async function importBackupJson(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                const importedCampaigns = Array.isArray(parsed?.campaigns) ? parsed.campaigns : [];
+                const importedOrders = Array.isArray(parsed?.orders) ? parsed.orders : [];
+                if (!importedCampaigns.length && !importedOrders.length) {
+                    showToastMessage('El archivo JSON no contiene campañas ni pedidos válidos.', 'warning');
+                    return;
+                }
+                campaigns = importedCampaigns;
+                orders = importedOrders.map(normalizeOrderData);
+                if (db) {
+                    for (const c of campaigns) {
+                        if (c?.id) {
+                            const { id, ...cData } = c;
+                            await db.collection('campaigns').doc(String(id)).set(cData, { merge: true });
+                        }
+                    }
+                    for (const o of orders) {
+                        if (o?.id) {
+                            const { id, ...oData } = o;
+                            await db.collection('orders').doc(String(id)).set(oData, { merge: true });
+                        }
+                    }
+                }
+                rebuildAutocompleteLists();
+                updateCampaignSelects();
+                refreshAllViews();
+                showToastMessage(`Respaldo importado: ${campaigns.length} campañas y ${orders.length} pedidos.`);
+            } catch (err) {
+                console.error('Error al importar JSON:', err);
+                showToastMessage('No se pudo leer el archivo JSON.', 'danger');
+            } finally {
+                if (event?.target) event.target.value = '';
+            }
+        }
 
         function showToastMessage(msg, type = 'success') {
             const box = document.getElementById('appToastBox');
@@ -3894,60 +3987,7 @@
             listEl.innerHTML = '';
 
             // Reconstruimos componentes desde los ítems actuales vinculados al kit
-            const linkedItems = targetOrder.items.filter(it => !it.isKitHeaderOnly && isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode));
-            const linkedClientOrders = orders
-                .map(normalizeOrderData)
-                .filter(o => {
-                    if (o.id === targetOrder.id) return false;
-                    const cLower = String(o.clientName || '').trim().toLowerCase();
-                    if (o.isPureOwnStock || o.isPurePersonalUse || cLower === 'stock propio' || cLower === 'consumo personal') return false;
-                    return (o.items || []).some(it => !it.isKitHeaderOnly && !it.isOwnStock && !it.isPersonalUse && isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode));
-                });
-
-            const reconstructed = [];
-            linkedItems.forEach(it => {
-                const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
-                const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
-                reconstructed.push({
-                    name: it.name,
-                    qty: perKitQ,
-                    destination: it.isPersonalUse ? 'personal' : 'stock',
-                    suggestedPrice: Number(it.price) || 0,
-                    clientName: '',
-                    markPaid: false
-                });
-            });
-
-            linkedClientOrders.forEach(co => {
-                (co.items || []).filter(it => isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode)).forEach(it => {
-                    const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
-                    const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
-                    const isPaid = (Number(co.paidAmount) || 0) >= (Number(co.total) || 0) && (Number(co.total) || 0) > 0;
-                    reconstructed.push({
-                        name: it.name,
-                        qty: perKitQ,
-                        destination: 'client',
-                        suggestedPrice: Number(it.price) || 0,
-                        clientName: co.clientName,
-                        markPaid: isPaid
-                    });
-                });
-            });
-
-            if (reconstructed.length === 0 && Array.isArray(headerItem.kitComponentsTracker)) {
-                headerItem.kitComponentsTracker.forEach(tr => {
-                    const perKitQ = Math.max(1, Math.round((Number(tr.initialQty) || 1) / kitQty));
-                    const lastDist = Array.isArray(tr.distributions) && tr.distributions.length ? tr.distributions[tr.distributions.length - 1] : null;
-                    reconstructed.push({
-                        name: tr.name,
-                        qty: perKitQ,
-                        destination: lastDist?.type || 'stock',
-                        suggestedPrice: 0,
-                        clientName: lastDist?.type === 'client' ? (lastDist?.target || '') : '',
-                        markPaid: false
-                    });
-                });
-            }
+            const reconstructed = buildKitDistributionRows(targetOrder, headerItem, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode);
 
             if (reconstructed.length === 0) addEditKitComponentRow();
             else reconstructed.forEach(c => addEditKitComponentRow(c));
