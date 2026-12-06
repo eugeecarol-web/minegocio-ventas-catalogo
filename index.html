@@ -2044,9 +2044,7 @@
             const clientDiscountPct = parseFloat(document.getElementById('itemClientDiscount').value) || 0;
 
             const savedKitUnitCost = isKitComponent
-                ? (Number(editingItem?.unitCost) > 0
-                    ? Number(editingItem.unitCost)
-                    : ((Number(editingItem?.cost) || 0) / Math.max(1, Number(editingItem?.qty) || 1)))
+                ? (resolveKitItemProratedCost(editingItem) / Math.max(1, Number(editingItem?.qty) || 1))
                 : 0;
             const wholesaleDiscountPct = isGift
                 ? 100
@@ -2128,6 +2126,61 @@
                 netProfit,
                 marginPct
             };
+        }
+
+                function resolveKitItemProratedCost(item, currentOrder = null) {
+            const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
+            const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
+            if (isGift) return 0;
+
+            const savedCost = Number(item?.cost);
+            if (!Number.isNaN(savedCost) && savedCost > 0) return savedCost;
+
+            const savedUnitCost = Number(item?.unitCost);
+            if (!Number.isNaN(savedUnitCost) && savedUnitCost > 0) {
+                return Number((savedUnitCost * qty).toFixed(2));
+            }
+
+            const isKitItem = Boolean(item?.fromKitCode || item?.fromKitSale || /^KIT-/i.test(String(item?.code || '').trim()));
+            if (!isKitItem) return 0;
+
+            const allOrders = Array.isArray(orders) ? orders : [];
+            const parentOrder = allOrders.find(ord =>
+                ord && ord.id !== currentOrder?.id && Array.isArray(ord.items) && ord.items.some(h =>
+                    h?.isKitHeaderOnly && (
+                        (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                        (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                    )
+                )
+            );
+            const hdr = parentOrder?.items?.find(h =>
+                h?.isKitHeaderOnly && (
+                    (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                    (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                )
+            );
+            if (!hdr) return 0;
+
+            const tr = Array.isArray(hdr.kitComponentsTracker)
+                ? hdr.kitComponentsTracker.find(c => String(c.name || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase())
+                : null;
+            if (tr && Number(tr.unitCost) > 0) {
+                return Number((Number(tr.unitCost) * qty).toFixed(2));
+            }
+
+            const comps = parentOrder.items.filter(c =>
+                !c.isKitHeaderOnly && (
+                    (hdr.kitGroupId && c.kitGroupId === hdr.kitGroupId) ||
+                    (hdr.code && String(c.fromKitCode || '').trim() === String(hdr.code).trim())
+                )
+            );
+            const totalRef = comps.reduce((s, c) => s + (Math.max(0, Number(c.price) || 0) * Math.max(1, Number(c.qty) || 1)), 0);
+            const itemPrice = Math.max(0, Number(item.price) || 0);
+            const hdrCost = Math.max(0, Number(hdr.cost) || 0);
+            if (totalRef > 0 && itemPrice > 0 && hdrCost > 0) {
+                return Number(((hdrCost * (itemPrice / totalRef)) * qty).toFixed(2));
+            }
+            return 0;
         }
 
         function getInheritedComponentCost(order, item) {
@@ -2326,52 +2379,15 @@
                 const isNonBillableItem = isOwnStock || isPersonalUse || isKitHeaderOnly;
                 const wholesaleDisc = isGift ? 100 : (Number(item?.wholesaleDiscountPct) || getWholesaleDiscountForBrand(brand));
 
-                // Si el ítem proviene de un kit y en Firestore quedó guardado con cost: 0 (versión anterior), heredamos el costo proporcional del kit
-                const hasPositiveSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '' && Number(item.cost) > 0;
                 const hasExplicitZeroNonKitCost = !isUnpackedKitComponent && !isSoldFromKit && item?.cost !== undefined && item?.cost !== null && item?.cost !== '' && Number(item.cost) === 0;
-                let resolvedKitUnitCost = 0;
-                if (!isGift && !hasPositiveSavedCost && (isUnpackedKitComponent || isSoldFromKit) && Array.isArray(orders)) {
-                    const parentOrder = orders.find(ord =>
-                        Array.isArray(ord?.items) && ord.items.some(h =>
-                            h?.isKitHeaderOnly && (
-                                (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
-                                (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
-                            )
-                        )
-                    );
-                    if (parentOrder) {
-                        const hdr = parentOrder.items.find(h =>
-                            h?.isKitHeaderOnly && (
-                                (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
-                                (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
-                            )
-                        );
-                        const tr = Array.isArray(hdr?.kitComponentsTracker)
-                            ? hdr.kitComponentsTracker.find(c => String(c.name || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase())
-                            : null;
-                        if (tr && Number(tr.unitCost) > 0) {
-                            resolvedKitUnitCost = Number(tr.unitCost);
-                        } else if (hdr && Number(hdr.cost) > 0) {
-                            const comps = parentOrder.items.filter(c =>
-                                !c.isKitHeaderOnly && (
-                                    (hdr.kitGroupId && c.kitGroupId === hdr.kitGroupId) ||
-                                    (hdr.code && String(c.fromKitCode || '').trim() === String(hdr.code).trim())
-                                )
-                            );
-                            const totalRef = comps.reduce((s, c) => s + (Math.max(0, Number(c.price) || 0) * Math.max(1, Number(c.qty) || 1)), 0);
-                            if (totalRef > 0 && basePrice > 0) {
-                                resolvedKitUnitCost = (Number(hdr.cost) * (basePrice / totalRef));
-                            }
-                        }
-                    }
-                }
+                const proratedKitCost = (isUnpackedKitComponent || isSoldFromKit) ? resolveKitItemProratedCost(item, o) : 0;
                 const itemCost = isGift
                     ? 0
-                    : (hasPositiveSavedCost
-                        ? Number(item.cost)
-                        : (resolvedKitUnitCost > 0
-                            ? Number((resolvedKitUnitCost * qty).toFixed(2))
-                            : (hasExplicitZeroNonKitCost ? 0 : ((basePrice * (1 - (wholesaleDisc / 100))) * qty))));
+                    : ((isUnpackedKitComponent || isSoldFromKit)
+                        ? proratedKitCost
+                        : ((item?.cost !== undefined && item?.cost !== null && item?.cost !== '')
+                            ? (hasExplicitZeroNonKitCost ? 0 : Number(item.cost))
+                            : ((basePrice * (1 - (wholesaleDisc / 100))) * qty)));
 
                 const itemFinal = isNonBillableItem
                     ? 0
@@ -4532,9 +4548,14 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
 
             currentOrderItems.forEach((item, index) => {
                 const isNonBillable = Boolean(item.isOwnStock || item.isPersonalUse || item.isKitHeaderOnly);
+                const isKitIt = Boolean(item?.fromKitCode || item?.fromKitSale || /^KIT-/i.test(String(item?.code || '').trim()));
                 const subtotal = isNonBillable ? 0 : (Number(item.finalClientPrice) || 0);
-                const itemProfit = isNonBillable ? 0 : (Number(item.profit) || 0);
-                const itemCost = Number(item.cost) || 0;
+                const itemCost = item?.isGift
+                    ? 0
+                    : (isKitIt
+                        ? resolveKitItemProratedCost(item)
+                        : (Number(item.cost) || 0));
+                const itemProfit = isNonBillable ? 0 : Number((subtotal - itemCost).toFixed(2));
                 const itemPts = item.isOwnStock ? 0 : (Number(item.totalPoints ?? ((Number(item.points) || 0) * (Number(item.qty) || 1))) || 0);
                 totalCatalog += subtotal;
                 totalProfit += itemProfit;
@@ -4941,7 +4962,19 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             document.getElementById('orderCampaignSelect').value = o.campaign;
             document.getElementById('clientName').value = o.clientName;
             document.getElementById('clientPhone').value = o.clientPhone || '';
-            currentOrderItems = Array.isArray(o.items) ? [...o.items] : [];
+            currentOrderItems = Array.isArray(o.items) ? o.items.map(it => {
+                const isKitIt = Boolean(it?.fromKitCode || it?.fromKitSale || /^KIT-/i.test(String(it?.code || '').trim()));
+                if (!isKitIt || it?.isGift || it?.isOwnStock || it?.isPersonalUse || it?.isKitHeaderOnly) return { ...it };
+                const resolvedCost = resolveKitItemProratedCost(it, o);
+                const q = Math.max(1, parseInt(it?.qty, 10) || 1);
+                const finalP = Number(it?.finalClientPrice ?? ((Number(it?.price) || 0) * q)) || 0;
+                return {
+                    ...it,
+                    cost: resolvedCost,
+                    unitCost: Number((resolvedCost / q).toFixed(2)),
+                    profit: Number((finalP - resolvedCost).toFixed(2))
+                };
+            }) : [];
 
             renderOrderTable();
             document.getElementById('cancelEditOrderBtn').classList.remove('d-none');
