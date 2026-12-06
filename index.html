@@ -4624,7 +4624,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 if (item.isKitHeaderOnly) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Kit (Puntos)</span>`);
                 if (item.isOwnStock) specialBadges.push(`<span class="badge bg-info text-dark ms-1">📦 Stock</span>`);
                 if (item.isPersonalUse) specialBadges.push(`<span class="badge bg-success ms-1">🙋‍♀️ Consumo</span>`);
-                if (item.isGift && !item.isKitHeaderOnly) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>`);
+                if (item.isGift && !item.isKitHeaderOnly && !item.fromOwnStock && !item.fromKitSale) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Regalo</span>`);
 
                 tbody.innerHTML += `
                     <tr>
@@ -4717,7 +4717,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             } else {
                 itemsContainer.innerHTML = billableItems.map(i => {
                     const linePrice = Number(i.finalClientPrice ?? ((Number(i.price) || 0) * (Number(i.qty) || 1))) || 0;
-                    const isSoldItem = Boolean(i.fromOwnStock || i.fromKitSale);
+                    const isSoldItem = Boolean(i.fromOwnStock || i.fromKitSale || o.fromOwnStock || linePrice > 0);
                     const giftTag = (i.isGift && !isSoldItem) ? ' <span class="badge bg-warning text-dark">🎁 Regalo</span>' : '';
                     return `
                         <div class="d-flex justify-content-between align-items-start py-1 border-bottom" style="border-color: rgba(31,24,21,0.08) !important;">
