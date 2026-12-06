@@ -963,65 +963,35 @@
     <div class="tab-pane fade" id="stockTab" role="tabpanel">
      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
-       <h4 class="mb-0 fw-bold">📦 Mi Stock Propio (Entrega Inmediata)</h4>
-       <small class="text-muted">Marcá o desmarcá si un producto ya llegó para entrega inmediata y gestioná el bloque de Consumo Personal.</small>
+       <h4 class="mb-0 fw-bold">📦 Mi Stock Propio</h4>
+       <small class="text-muted">Gestioná tus unidades disponibles para vender, regalar o pasar a consumo personal.</small>
       </div>
       <div class="d-flex flex-wrap gap-2">
-       <button class="btn btn-outline-dark btn-sm fw-bold" onclick="openUnpackKitModal()"> <i class="bi bi-boxes me-1"></i> Desarmar Kit en Stock Individual </button> <button class="btn btn-primary btn-sm fw-bold" onclick="goToQuickStockLoad()"> <i class="bi bi-plus-circle me-1"></i> Cargar Producto a Stock </button>
+       <button class="btn btn-outline-dark btn-sm fw-bold" onclick="openUnpackKitModal()"> <i class="bi bi-boxes me-1"></i> Desarmar Kit </button> <button class="btn btn-primary btn-sm fw-bold" onclick="goToQuickStockLoad()"> <i class="bi bi-plus-circle me-1"></i> Cargar a Stock </button>
       </div>
      </div>
-     <!-- Kits desarmados activos en campaña (para poder cancelar/revertir el kit completo) -->
-     <div id="activeUnpackedKitsCard" class="card p-3 mb-4 border-warning border-opacity-50 canva-card">
+     <!-- Bloque principal: Productos disponibles para vender o regalar (abierto por defecto) -->
+     <div class="card p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-       <div>
-        <h6 class="card-title mb-0 fw-bold text-dark"><i class="bi bi-boxes text-warning me-1"></i> Kits Cargados en Campaña y Desarmados en Stock</h6>
-        <small class="text-muted">Consultá el estado, los destinos y el historial de movimientos de cada kit, incluso cuando ya no queden unidades en stock.</small>
-       </div>
-       <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-bs-toggle="collapse" data-bs-target="#stockKitsContent" aria-expanded="false" aria-controls="stockKitsContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar información</button>
-      </div>
-      <div id="stockKitsContent" class="collapse">
-       <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar kits">
-        <button type="button" class="btn btn-sm btn-dark canva-button" data-kit-filter="all" onclick="setKitFilter('all')">Todos</button> <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-kit-filter="active" onclick="setKitFilter('active')">Activos</button> <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-kit-filter="unpacked" onclick="setKitFilter('unpacked')">Desarmados</button>
-       </div>
-       <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
-         <thead class="table-light">
-          <tr>
-           <th>Kit / SKU</th>
-           <th>Estado</th>
-           <th>Campaña</th>
-           <th class="text-center">Puntos</th>
-           <th>Costo Kit</th>
-           <th>Recuperado / Pendiente</th>
-           <th class="text-end">Acción</th>
-          </tr>
-         </thead>
-         <tbody id="activeUnpackedKitsTable"></tbody>
-        </table>
-       </div>
-      </div>
-     </div>
-     <!-- Bloque principal: Productos disponibles para vender -->
-     <div class="card p-3 mb-4">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-       <h5 class="card-title mb-0 fw-bold text-success"><i class="bi bi-tag me-1"></i> Productos Disponibles para Vender</h5>
        <div class="d-flex align-items-center gap-2 flex-wrap">
-        <span class="badge bg-success" id="saleStockUnitsBadge">0 uds. a la venta</span><button type="button" class="btn btn-sm btn-outline-success canva-button" data-bs-toggle="collapse" data-bs-target="#stockSaleContent" aria-expanded="false" aria-controls="stockSaleContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar información</button>
+        <h5 class="card-title mb-0 fw-bold text-success"><i class="bi bi-tag me-1"></i> Disponibles para Vender o Regalar</h5>
+        <span class="badge bg-success" id="saleStockUnitsBadge">0 uds. a la venta</span>
        </div>
+       <button type="button" class="btn btn-sm btn-outline-success canva-button" data-bs-toggle="collapse" data-bs-target="#stockSaleContent" aria-expanded="true" aria-controls="stockSaleContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar</button>
       </div>
-      <div id="stockSaleContent" class="collapse">
+      <div id="stockSaleContent" class="collapse show">
        <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
          <thead class="table-light">
           <tr>
            <th>Marca / SKU</th>
            <th>Producto</th>
-           <th>Campaña Origen</th>
-           <th class="text-center">Entrega Inm.</th>
-           <th class="text-center">Unidades</th>
+           <th>Campaña</th>
+           <th class="text-center">Entrega</th>
+           <th class="text-center">Unid.</th>
            <th>Pagado</th>
            <th>Sugerido</th>
-           <th>Acción</th>
+           <th>Acciones</th>
           </tr>
          </thead>
          <tbody id="ownStockTable"></tbody>
@@ -1029,33 +999,67 @@
        </div>
       </div>
      </div>
-     <!-- Bloque separado: Consumo Personal -->
-     <div class="card p-3 border-success border-opacity-50">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-       <div>
-        <h5 class="card-title mb-0 fw-bold text-dark"><i class="bi bi-person-heart text-success me-1"></i> Consumo Personal</h5>
-        <small class="text-muted">Suman puntos y figuran en la campaña y planilla web, pero están apartados y no se ofrecen para la venta.</small>
-       </div>
-       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <span class="badge bg-success bg-opacity-15 text-success border border-success" id="personalStockUnitsBadge">0 uds. personales</span><button type="button" class="btn btn-sm btn-outline-success canva-button" data-bs-toggle="collapse" data-bs-target="#stockPersonalContent" aria-expanded="false" aria-controls="stockPersonalContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar información</button>
+     <!-- Bloques secundarios plegados para reducir ruido visual -->
+     <div class="row g-3">
+      <div class="col-12">
+       <div id="activeUnpackedKitsCard" class="card p-3 border-warning border-opacity-50 canva-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+         <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h6 class="card-title mb-0 fw-bold text-dark"><i class="bi bi-boxes text-warning me-1"></i> Kits Desarmados en Campaña</h6>
+          <span class="badge bg-warning text-dark">Secundario</span>
+         </div>
+         <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-bs-toggle="collapse" data-bs-target="#stockKitsContent" aria-expanded="false" aria-controls="stockKitsContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar</button>
+        </div>
+        <div id="stockKitsContent" class="collapse mt-3">
+         <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar kits">
+          <button type="button" class="btn btn-sm btn-dark canva-button" data-kit-filter="all" onclick="setKitFilter('all')">Todos</button> <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-kit-filter="active" onclick="setKitFilter('active')">Activos</button> <button type="button" class="btn btn-sm btn-outline-dark canva-button" data-kit-filter="unpacked" onclick="setKitFilter('unpacked')">Desarmados</button>
+         </div>
+         <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+           <thead class="table-light">
+            <tr>
+             <th>Kit / SKU</th>
+             <th>Estado</th>
+             <th>Campaña</th>
+             <th class="text-center">Puntos</th>
+             <th>Costo Kit</th>
+             <th>Recuperado / Pendiente</th>
+             <th class="text-end">Acción</th>
+            </tr>
+           </thead>
+           <tbody id="activeUnpackedKitsTable"></tbody>
+          </table>
+         </div>
+        </div>
        </div>
       </div>
-      <div id="stockPersonalContent" class="collapse">
-       <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle mb-0">
-         <thead class="table-light">
-          <tr>
-           <th>Marca / SKU</th>
-           <th>Producto</th>
-           <th>Campaña Origen</th>
-           <th class="text-center">Unidades</th>
-           <th class="text-center">Puntos</th>
-           <th>Costo Mayorista</th>
-           <th>Acción</th>
-          </tr>
-         </thead>
-         <tbody id="personalUseStockTable"></tbody>
-        </table>
+      <div class="col-12">
+       <div class="card p-3 border-success border-opacity-50">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+         <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h6 class="card-title mb-0 fw-bold text-dark"><i class="bi bi-person-heart text-success me-1"></i> Consumo Personal</h6>
+          <span class="badge bg-success bg-opacity-15 text-success border border-success" id="personalStockUnitsBadge">0 uds. personales</span>
+         </div>
+         <button type="button" class="btn btn-sm btn-outline-success canva-button" data-bs-toggle="collapse" data-bs-target="#stockPersonalContent" aria-expanded="false" aria-controls="stockPersonalContent"><i class="bi bi-chevron-down me-1"></i> Ver / ocultar</button>
+        </div>
+        <div id="stockPersonalContent" class="collapse mt-3">
+         <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+           <thead class="table-light">
+            <tr>
+             <th>Marca / SKU</th>
+             <th>Producto</th>
+             <th>Campaña Origen</th>
+             <th class="text-center">Unidades</th>
+             <th class="text-center">Puntos</th>
+             <th>Costo Mayorista</th>
+             <th>Acción</th>
+            </tr>
+           </thead>
+           <tbody id="personalUseStockTable"></tbody>
+          </table>
+         </div>
+        </div>
        </div>
       </div>
      </div>
@@ -1706,6 +1710,40 @@
       <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
        <button type="button" class="btn btn-dark btn-sm fw-bold px-3 rounded-pill" onclick="downloadTicketPNG()"> <i class="bi bi-download me-1"></i> Descargar Ticket (PNG) </button> <button type="button" id="ticketWhatsAppBtn" class="btn btn-success btn-sm fw-bold px-3 rounded-pill"> <i class="bi bi-whatsapp me-1"></i> Enviar por WhatsApp </button> <button type="button" class="btn btn-light btn-sm fw-bold px-3 rounded-pill border" data-bs-dismiss="modal"> Cerrar </button>
       </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <!-- Modal para Regalar Artículo desde Stock Propio ($0 a cobrar) -->
+  <div class="modal fade" id="giftStockModal" tabindex="-1">
+   <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h5 class="modal-title"><i class="bi bi-gift me-2 text-warning"></i>Regalar Producto de Mi Stock</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <input type="hidden" id="giftStockOrderId"> <input type="hidden" id="giftStockItemIndex">
+      <div class="p-2 bg-light rounded border mb-3">
+       <div class="small text-muted">Producto a regalar:</div>
+       <div id="giftStockProductLabel" class="fw-bold"></div>
+       <div class="small text-secondary mt-1">
+        Disponibles en stock: <strong id="giftStockMaxQty">1</strong>
+       </div>
+      </div>
+      <div class="mb-2">
+       <label class="form-label fw-bold">¿A quién se lo regalás? (Opcional)</label> <input type="text" id="giftStockRecipientName" list="savedClientsDatalist" class="form-control" placeholder="Ej: Mamá, Emilia, cliente...">
+      </div>
+      <div class="mb-2">
+       <label class="form-label">WhatsApp (Opcional)</label> <input type="text" id="giftStockRecipientPhone" class="form-control" placeholder="Ej: 3815000000">
+      </div>
+      <div class="mb-2">
+       <label class="form-label fw-bold">Cantidad a regalar</label> <input type="number" id="giftStockQty" class="form-control" value="1" min="1">
+       <div class="form-text">Se descuenta de tu stock disponible y queda asentado como regalo con $0 a cobrar.</div>
+      </div>
+     </div>
+     <div class="modal-footer bg-light">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-warning text-dark fw-bold" onclick="confirmGiftFromStock()"><i class="bi bi-gift me-1"></i> Confirmar Regalo</button>
      </div>
     </div>
    </div>
@@ -5530,7 +5568,10 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                             <td class="text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
                                     <button class="btn btn-sm btn-success fw-bold" onclick="openSellStockModal('${entry.orderId}', ${entry.itemIndex})">
-                                        <i class="bi bi-bag-check me-1"></i> Vender a Cliente
+                                        <i class="bi bi-bag-check me-1"></i> Vender
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-warning text-dark fw-semibold" onclick="openGiftStockModal('${entry.orderId}', ${entry.itemIndex})" title="Entregar como regalo ($0 a cobrar)">
+                                        <i class="bi bi-gift me-1"></i> Regalar
                                     </button>
                                     <button class="btn btn-sm btn-outline-success fw-semibold" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal">
                                         <i class="bi bi-person-heart me-1"></i> Pasar a Consumo
@@ -5977,6 +6018,166 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 ? `¡Agregado al pedido existente de ${clientName}!`
                 : `¡Vendido a ${clientName}! Ya figura en Cobranzas.`);
             openClientTicket(targetOrderId);
+        }
+
+        function openGiftStockModal(orderId, itemIndex) {
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !stockOrder.items[itemIndex]) return;
+            const item = stockOrder.items[itemIndex];
+            const maxQty = Math.max(1, parseInt(item.qty, 10) || 1);
+
+            document.getElementById('giftStockOrderId').value = orderId;
+            document.getElementById('giftStockItemIndex').value = String(itemIndex);
+            document.getElementById('giftStockProductLabel').textContent = `${item.brand || 'Natura'} — ${item.name || 'Producto'}`;
+            document.getElementById('giftStockMaxQty').textContent = String(maxQty);
+            document.getElementById('giftStockRecipientName').value = '';
+            document.getElementById('giftStockRecipientPhone').value = '';
+            const qtyInput = document.getElementById('giftStockQty');
+            qtyInput.value = '1';
+            qtyInput.max = String(maxQty);
+
+            new bootstrap.Modal(document.getElementById('giftStockModal')).show();
+        }
+
+        async function confirmGiftFromStock() {
+            const orderId = document.getElementById('giftStockOrderId').value;
+            const itemIndex = parseInt(document.getElementById('giftStockItemIndex').value, 10);
+            const recipientName = document.getElementById('giftStockRecipientName').value.trim();
+            const recipientPhone = document.getElementById('giftStockRecipientPhone').value.trim();
+            const giftQty = Math.max(1, parseInt(document.getElementById('giftStockQty').value, 10) || 1);
+
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !stockOrder.items[itemIndex]) return;
+            const stockItem = stockOrder.items[itemIndex];
+            const availableQty = parseInt(stockItem.qty, 10) || 1;
+
+            if (giftQty > availableQty) {
+                showToastMessage(`Solo tenés ${availableQty} unidad(es) disponibles en stock.`, 'warning');
+                return;
+            }
+
+            if (recipientName) {
+                rememberClientEntry(recipientName, recipientPhone);
+                rebuildAutocompleteLists();
+            }
+
+            const isFromKit = Boolean(stockItem.fromKitCode) || /^KIT-/i.test(String(stockItem.code || '').trim());
+            const inheritedTotalCost = getInheritedComponentCost(stockOrder, stockItem);
+            const unitCost = inheritedTotalCost / availableQty;
+            const giftedCost = Number((unitCost * giftQty).toFixed(2));
+            const remainingQty = availableQty - giftQty;
+
+            const updatedOrderItems = [...stockOrder.items];
+            if (remainingQty > 0) {
+                const remainingCost = Number(Math.max(0, inheritedTotalCost - giftedCost).toFixed(2));
+                updatedOrderItems[itemIndex] = {
+                    ...stockItem,
+                    qty: remainingQty,
+                    cost: remainingCost,
+                    unitCost: Number((remainingCost / remainingQty).toFixed(2))
+                };
+            } else {
+                updatedOrderItems.splice(itemIndex, 1);
+            }
+
+            if (isFromKit) {
+                const headerIdx = updatedOrderItems.findIndex(it =>
+                    it.isKitHeaderOnly && (
+                        (stockItem.kitGroupId && it.kitGroupId === stockItem.kitGroupId) ||
+                        (!stockItem.kitGroupId && stockItem.fromKitCode && String(it.code || '').trim() === String(stockItem.fromKitCode).trim())
+                    )
+                );
+                if (headerIdx >= 0) {
+                    const header = { ...updatedOrderItems[headerIdx] };
+                    const tracker = (header.kitComponentsTracker || []).map(c => ({ ...c, distributions: [...(c.distributions || [])] }));
+                    const component = tracker.find(c => String(c.name || '').trim().toLowerCase() === String(stockItem.name || '').trim().toLowerCase());
+                    if (component) {
+                        component.remainingStockQty = Math.max(0, (Number(component.remainingStockQty) || 0) - giftQty);
+                        component.distributions.push({
+                            type: 'gift',
+                            target: recipientName ? `Regalo a ${recipientName}` : 'Regalo entregado',
+                            qty: giftQty,
+                            amount: 0,
+                            cost: giftedCost
+                        });
+                        header.kitComponentsTracker = tracker;
+                        updatedOrderItems[headerIdx] = header;
+                    }
+                }
+            }
+
+            const totals = recalculateOrderTotals(updatedOrderItems);
+            const stockPayload = {
+                items: updatedOrderItems,
+                isPureOwnStock: totals.isAllStock,
+                isPurePersonalUse: totals.isAllPersonalUse,
+                total: totals.total,
+                totalProfit: totals.totalProfit,
+                totalCost: totals.totalCost,
+                totalPoints: totals.totalPoints
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update(stockPayload);
+            } else {
+                const idx = orders.findIndex(o => o.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...stockOrder, ...stockPayload });
+            }
+
+            // Registrar el regalo entregado ($0 a cobrar, ganancia $0, sin duplicar costo en factura de campaña)
+            const giftRecordDoc = {
+                campaign: stockOrder.campaign,
+                clientName: recipientName || 'Regalo Entregado',
+                clientPhone: recipientPhone || '',
+                isGiftDelivery: true,
+                fromOwnStock: true,
+                items: [{
+                    isOwnStock: false,
+                    isPersonalUse: false,
+                    fromOwnStock: true,
+                    isGift: true,
+                    fromKitCode: stockItem.fromKitCode || '',
+                    kitGroupId: stockItem.kitGroupId || '',
+                    brand: stockItem.brand || 'Natura',
+                    code: stockItem.code || '',
+                    page: stockItem.page || '',
+                    name: stockItem.name,
+                    qty: giftQty,
+                    points: 0,
+                    totalPoints: 0,
+                    price: Number(stockItem.price) || 0,
+                    clientDiscountPct: 0,
+                    wholesaleDiscountPct: 100,
+                    finalClientPrice: 0,
+                    cost: 0,
+                    giftedCost,
+                    profit: 0
+                }],
+                isPureOwnStock: false,
+                isPurePersonalUse: false,
+                total: 0,
+                totalProfit: 0,
+                totalCost: 0,
+                totalPoints: 0,
+                paidAmount: 0,
+                paymentStatus: 'Pagado',
+                lastPaymentMethod: 'Regalo ($0)',
+                paymentHistory: []
+            };
+
+            if (db) {
+                await db.collection('orders').add({
+                    ...giftRecordDoc,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            } else {
+                orders.unshift(normalizeOrderData({ id: 'local-gift-' + Date.now() + Math.random(), ...giftRecordDoc }));
+                refreshAllViews();
+            }
+
+            const modalInst = bootstrap.Modal.getInstance(document.getElementById('giftStockModal'));
+            if (modalInst) modalInst.hide();
+            showToastMessage(`¡Regalo de ${giftQty} ud(s). de "${stockItem.name}" registrado con $0 a cobrar!`);
         }
 
         function openPaymentModal(orderId, clientName, currentSaldo) {
