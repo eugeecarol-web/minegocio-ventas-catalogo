@@ -4717,7 +4717,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             } else {
                 itemsContainer.innerHTML = billableItems.map(i => {
                     const linePrice = Number(i.finalClientPrice ?? ((Number(i.price) || 0) * (Number(i.qty) || 1))) || 0;
-                    const giftTag = i.isGift ? ' <span class="badge bg-warning text-dark">🎁 Regalo</span>' : '';
+                    const isSoldItem = Boolean(i.fromOwnStock || i.fromKitSale);
+                    const giftTag = (i.isGift && !isSoldItem) ? ' <span class="badge bg-warning text-dark">🎁 Regalo</span>' : '';
                     return `
                         <div class="d-flex justify-content-between align-items-start py-1 border-bottom" style="border-color: rgba(31,24,21,0.08) !important;">
                             <div class="pe-2">
@@ -5806,6 +5807,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const soldItem = {
                 isOwnStock: false,
                 isPersonalUse: false,
+                fromOwnStock: true,
                 isGift: isGiftItem,
                 fromKitSale: isFromKit,
                 fromKitCode: stockItem.fromKitCode || '',
