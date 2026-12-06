@@ -5434,8 +5434,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             return billable.map(i => {
                 const linePrice = Number(i.finalClientPrice ?? ((Number(i.price) || 0) * (Number(i.qty) || 1))) || 0;
                 return `  • [${i.brand || 'Natura'}] ${i.name} x${i.qty || 1} ($${linePrice.toFixed(2)})`;
-            }).join('
-');
+            }).join('\n');
         }
 
         function getOrderCampaignChronologyKey(order) {
