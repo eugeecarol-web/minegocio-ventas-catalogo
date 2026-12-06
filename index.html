@@ -2308,14 +2308,52 @@
                 const isNonBillableItem = isOwnStock || isPersonalUse || isKitHeaderOnly;
                 const wholesaleDisc = isGift ? 100 : (Number(item?.wholesaleDiscountPct) || getWholesaleDiscountForBrand(brand));
 
-                // El costo queda asociado únicamente al kit completo (header/compra del kit) o a productos no provenientes de kit,
-                // evitando duplicar costos en componentes sueltos o ventas de un kit ya pagado en el kit.
-                const hasSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '';
+                // Si el ítem proviene de un kit y en Firestore quedó guardado con cost: 0 (versión anterior), heredamos el costo proporcional del kit
+                const hasPositiveSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '' && Number(item.cost) > 0;
+                const hasExplicitZeroNonKitCost = !isUnpackedKitComponent && !isSoldFromKit && item?.cost !== undefined && item?.cost !== null && item?.cost !== '' && Number(item.cost) === 0;
+                let resolvedKitUnitCost = 0;
+                if (!isGift && !hasPositiveSavedCost && (isUnpackedKitComponent || isSoldFromKit) && Array.isArray(orders)) {
+                    const parentOrder = orders.find(ord =>
+                        Array.isArray(ord?.items) && ord.items.some(h =>
+                            h?.isKitHeaderOnly && (
+                                (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                                (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                            )
+                        )
+                    );
+                    if (parentOrder) {
+                        const hdr = parentOrder.items.find(h =>
+                            h?.isKitHeaderOnly && (
+                                (item.kitGroupId && h.kitGroupId === item.kitGroupId) ||
+                                (item.fromKitCode && String(h.code || '').trim() === String(item.fromKitCode).trim())
+                            )
+                        );
+                        const tr = Array.isArray(hdr?.kitComponentsTracker)
+                            ? hdr.kitComponentsTracker.find(c => String(c.name || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase())
+                            : null;
+                        if (tr && Number(tr.unitCost) > 0) {
+                            resolvedKitUnitCost = Number(tr.unitCost);
+                        } else if (hdr && Number(hdr.cost) > 0) {
+                            const comps = parentOrder.items.filter(c =>
+                                !c.isKitHeaderOnly && (
+                                    (hdr.kitGroupId && c.kitGroupId === hdr.kitGroupId) ||
+                                    (hdr.code && String(c.fromKitCode || '').trim() === String(hdr.code).trim())
+                                )
+                            );
+                            const totalRef = comps.reduce((s, c) => s + (Math.max(0, Number(c.price) || 0) * Math.max(1, Number(c.qty) || 1)), 0);
+                            if (totalRef > 0 && basePrice > 0) {
+                                resolvedKitUnitCost = (Number(hdr.cost) * (basePrice / totalRef));
+                            }
+                        }
+                    }
+                }
                 const itemCost = isGift
                     ? 0
-                    : (hasSavedCost
-                        ? (Number(item.cost) || 0)
-                        : ((basePrice * (1 - (wholesaleDisc / 100))) * qty));
+                    : (hasPositiveSavedCost
+                        ? Number(item.cost)
+                        : (resolvedKitUnitCost > 0
+                            ? Number((resolvedKitUnitCost * qty).toFixed(2))
+                            : (hasExplicitZeroNonKitCost ? 0 : ((basePrice * (1 - (wholesaleDisc / 100))) * qty))));
 
                 const itemFinal = isNonBillableItem
                     ? 0
@@ -2341,11 +2379,15 @@
                 return acc;
             }, { total: 0, cost: 0, profit: 0, points: 0, hasOwnStock: false, hasPersonalUse: false, hasClientItems: false });
 
-            const isPureOwnStock = Boolean(o.isPureOwnStock) || (calcItems.hasOwnStock && !calcItems.hasClientItems && !calcItems.hasPersonalUse);
             const rawClientNameLower = String(o.clientName || o.client || '').trim().toLowerCase();
+            const rawStatusLower = String(o.paymentStatus || '').trim().toLowerCase();
+            const isPureOwnStock = Boolean(o.isPureOwnStock)
+                || rawClientNameLower === 'stock propio'
+                || rawStatusLower === 'stock propio'
+                || (calcItems.hasOwnStock && !calcItems.hasClientItems && !calcItems.hasPersonalUse);
             const isPurePersonalUse = Boolean(o.isPurePersonalUse)
                 || rawClientNameLower === 'consumo personal'
-                || String(o.paymentStatus || '').trim().toLowerCase() === 'consumo personal'
+                || rawStatusLower === 'consumo personal'
                 || (calcItems.hasPersonalUse && !calcItems.hasClientItems && !calcItems.hasOwnStock);
             const isNonBillableOrder = isPureOwnStock || isPurePersonalUse;
 
@@ -2353,23 +2395,7 @@
             const total = isNonBillableOrder ? 0 : (savedTotal > 0 ? savedTotal : calcItems.total);
             const totalCost = calcItems.cost;
 
-            const computedClientProfit = items.reduce((sum, item) => {
-                const isNonBill = Boolean(item?.isOwnStock || item?.isPersonalUse || item?.isKitHeaderOnly);
-                if (isNonBill) return sum;
-                const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
-                const basePrice = Number(item?.price ?? item?.salePrice ?? item?.unitPrice ?? item?.amount ?? 0) || 0;
-                const clientDisc = Number(item?.clientDiscountPct ?? item?.discountPct ?? 0) || 0;
-                const brand = item?.brand || 'Natura';
-                const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
-                const wholesaleDisc = isGift ? 100 : (Number(item?.wholesaleDiscountPct) || getWholesaleDiscountForBrand(brand));
-                const hasSavedCost = item?.cost !== undefined && item?.cost !== null && item?.cost !== '';
-                const itemCost = isGift ? 0 : (hasSavedCost ? (Number(item.cost) || 0) : ((basePrice * (1 - (wholesaleDisc / 100))) * qty));
-                const itemFinal = item?.finalClientPrice !== undefined && Number(item.finalClientPrice) > 0
-                    ? Number(item.finalClientPrice)
-                    : (basePrice * (1 - (clientDisc / 100)) * qty);
-                return sum + (itemFinal - itemCost);
-            }, 0);
-            const totalProfit = isNonBillableOrder ? 0 : computedClientProfit;
+            const totalProfit = isNonBillableOrder ? 0 : calcItems.profit;
 
             const totalPoints = Number(o.totalPoints ?? calcItems.points) || 0;
             const paidAmount = Number(o.paidAmount ?? o.paid ?? 0) || 0;
@@ -3476,9 +3502,13 @@
                     const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
                     const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
                     const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + grp.paidAdd;
+                    const mergedCost = (Number(existingClientOrder.totalCost) || 0) + (grp.costAdd || 0);
+                    const mergedProfit = (Number(existingClientOrder.totalProfit) || 0) + (grp.profitAdd || 0);
                     const updPayload = {
                         items: mergedItems,
                         total: mergedTotal,
+                        totalCost: mergedCost,
+                        totalProfit: mergedProfit,
                         paidAmount: mergedPaid,
                         paymentStatus: mergedPaid >= mergedTotal ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
                     };
@@ -3642,7 +3672,12 @@
             const linkedItems = (targetOrder.items || []).filter(it => !it.isKitHeaderOnly && isItemLinkedToKit(it, activeGroupId, activeCode));
             const linkedClientOrders = orders
                 .map(normalizeOrderData)
-                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, activeGroupId, activeCode)));
+                .filter(o => {
+                    if (o.id === targetOrder.id) return false;
+                    const cLower = String(o.clientName || '').trim().toLowerCase();
+                    if (o.isPureOwnStock || o.isPurePersonalUse || cLower === 'stock propio' || cLower === 'consumo personal') return false;
+                    return (o.items || []).some(it => !it.isKitHeaderOnly && !it.isOwnStock && !it.isPersonalUse && isItemLinkedToKit(it, activeGroupId, activeCode));
+                });
 
             const reconstructed = [];
             linkedItems.forEach(it => {
@@ -3779,7 +3814,12 @@
             const linkedItems = targetOrder.items.filter(it => !it.isKitHeaderOnly && isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode));
             const linkedClientOrders = orders
                 .map(normalizeOrderData)
-                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode)));
+                .filter(o => {
+                    if (o.id === targetOrder.id) return false;
+                    const cLower = String(o.clientName || '').trim().toLowerCase();
+                    if (o.isPureOwnStock || o.isPurePersonalUse || cLower === 'stock propio' || cLower === 'consumo personal') return false;
+                    return (o.items || []).some(it => !it.isKitHeaderOnly && !it.isOwnStock && !it.isPersonalUse && isItemLinkedToKit(it, headerItem.kitGroupId || kitGroupId, headerItem.code || kitCode));
+                });
 
             const reconstructed = [];
             linkedItems.forEach(it => {
@@ -3864,7 +3904,12 @@
             // 1. Limpiamos ítems anteriores vinculados al kit en pedidos de clientes y preservamos lo ya cobrado si aplica
             const prevClientOrders = orders
                 .map(normalizeOrderData)
-                .filter(o => !o.isPureOwnStock && !o.isPurePersonalUse && (o.items || []).some(it => isItemLinkedToKit(it, kitGroupId, originalCode)));
+                .filter(o => {
+                    if (o.id === orderId) return false;
+                    const cLower = String(o.clientName || '').trim().toLowerCase();
+                    if (o.isPureOwnStock || o.isPurePersonalUse || cLower === 'stock propio' || cLower === 'consumo personal') return false;
+                    return (o.items || []).some(it => isItemLinkedToKit(it, kitGroupId, originalCode));
+                });
 
             const previousPaidByClientKey = {};
             for (const co of prevClientOrders) {
@@ -3959,9 +4004,13 @@
                     const mergedItems = [...(existingClientOrder.items || []), ...grp.items];
                     const mergedTotal = (Number(existingClientOrder.total) || 0) + grpTotal;
                     const mergedPaid = (Number(existingClientOrder.paidAmount) || 0) + desiredPaid;
+                    const mergedCost = (Number(existingClientOrder.totalCost) || 0) + (grp.costAdd || 0);
+                    const mergedProfit = (Number(existingClientOrder.totalProfit) || 0) + (grp.profitAdd || 0);
                     const updPayload = {
                         items: mergedItems,
                         total: mergedTotal,
+                        totalCost: mergedCost,
+                        totalProfit: mergedProfit,
                         paidAmount: mergedPaid,
                         paymentStatus: mergedPaid >= mergedTotal && mergedTotal > 0 ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
                     };
@@ -3980,8 +4029,8 @@
                         isPurePersonalUse: false,
                         fromOwnStock: true,
                         total: grpTotal,
-                        totalProfit: 0,
-                        totalCost: 0,
+                        totalProfit: grp.profitAdd || 0,
+                        totalCost: grp.costAdd || 0,
                         totalPoints: 0,
                         paidAmount: desiredPaid,
                         paymentStatus: desiredPaid >= grpTotal && grpTotal > 0 ? 'Pagado' : (desiredPaid > 0 ? 'Parcial' : 'Pendiente'),
@@ -5294,7 +5343,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                     const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
                     const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
                     const isReady = it.isReadyForImmediateDelivery !== false;
-                    const unitCost = (isGiftItem || isFromKit) ? 0 : ((Number(it.cost) || 0) / qty);
+                    const resolvedCostTotal = isGiftItem ? 0 : ((Number(it.cost) || 0) || (isFromKit ? getKitComponentAssignedCost(orders.find(ord => ord.id === entry.orderId) || {}, it) : 0));
+                    const unitCost = isGiftItem ? 0 : (resolvedCostTotal / qty);
                     const suggestedPrice = Number(it.price) || 0;
                     const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                     const rawCode = String(it.code || '').trim();
@@ -5318,7 +5368,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                                 </div>
                             </td>
                             <td class="text-center"><span class="badge bg-dark fs-6">${qty}</span></td>
-                            <td class="${(isGiftItem || isFromKit) ? 'text-success' : 'text-danger'} fw-semibold">${isFromKit ? 'En Kit' : `$${unitCost.toFixed(2)} c/u`}</td>
+                            <td class="${isGiftItem ? 'text-success' : 'text-danger'} fw-semibold">$${unitCost.toFixed(2)} c/u${isFromKit ? ' <span class="badge bg-light text-secondary border">Kit</span>' : ''}</td>
                             <td class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</td>
                             <td class="text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
