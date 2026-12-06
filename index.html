@@ -4567,8 +4567,16 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         clonedArea.style.boxShadow = 'none';
                         clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
                         clonedArea.style.width = `${Math.round(rect.width)}px`;
+                        clonedArea.style.overflow = 'hidden';
                         if (!hasScrollableItems) {
                             clonedArea.style.height = `${Math.round(rect.height)}px`;
+                        }
+
+                        // Ocultamos la SVG del clon para dibujarla nítida en la esquina superior derecha
+                        // sin riesgo de que html2canvas la desplace o corte hacia la izquierda
+                        const clonedSvg = clonedArea.querySelector('.ticket-wave-top');
+                        if (clonedSvg) {
+                            clonedSvg.style.display = 'none';
                         }
 
                         clonedArea.querySelectorAll('*').forEach(el => {
@@ -4590,17 +4598,16 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const svgEl = area.querySelector('.ticket-wave-top');
 
                 if (ctx && svgEl) {
-                    const svgRect = svgEl.getBoundingClientRect();
-                    const areaRect = area.getBoundingClientRect();
-
-                    const offsetX = (svgRect.left - areaRect.left) * scale;
-                    const offsetY = (svgRect.top - areaRect.top) * scale;
-                    const drawW = svgRect.width * scale;
-                    const drawH = svgRect.height * scale;
+                    const svgW = (svgEl.clientWidth || 220) * scale;
+                    const svgH = (svgEl.clientHeight || 220) * scale;
+                    const marginX = -10 * scale;
+                    const marginY = -10 * scale;
+                    const drawX = canvas.width - svgW - marginX;
+                    const drawY = marginY;
 
                     const clonedSvg = svgEl.cloneNode(true);
-                    clonedSvg.setAttribute('width', svgRect.width);
-                    clonedSvg.setAttribute('height', svgRect.height);
+                    clonedSvg.setAttribute('width', Math.round(svgW / scale));
+                    clonedSvg.setAttribute('height', Math.round(svgH / scale));
 
                     const svgString = new XMLSerializer().serializeToString(clonedSvg);
                     const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
@@ -4618,7 +4625,9 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                             else ctx.rect(0, 0, w, h);
                             ctx.clip();
 
-                            ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+                            // Dibujamos las franjas en la esquina superior derecha detrás del contenido
+                            ctx.globalCompositeOperation = 'destination-over';
+                            ctx.drawImage(img, drawX, drawY, svgW, svgH);
                             ctx.restore();
                             URL.revokeObjectURL(url);
                             resolve();
