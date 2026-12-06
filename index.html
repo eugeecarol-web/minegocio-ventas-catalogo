@@ -406,7 +406,7 @@
             position: relative;
             overflow: hidden;
             border-radius: 18px;
-            padding: 112px 22px 176px 22px;
+            padding: 108px 22px 168px 22px;
             box-shadow: 0 12px 30px rgba(43, 30, 25, 0.18);
             width: 410px;
             max-width: 100%;
@@ -414,7 +414,7 @@
             margin: 0 auto;
             display: flex;
             flex-direction: column;
-            justify-content: center;
+            justify-content: flex-start;
         }
 
         .ticket-wave-top,
@@ -482,7 +482,22 @@
             color: #111;
         }
 
-        .coupon-right-brands-overlay .brand-logo-natura-img { height: 29px; }
+        .brand-logo-natura-img {
+            height: 28px !important;
+            max-height: 28px !important;
+            width: auto !important;
+            max-width: 90px !important;
+            object-fit: contain !important;
+            display: block !important;
+        }
+        .ticket-brands-box .brand-logo-natura-img {
+            height: 36px !important;
+            max-height: 36px !important;
+        }
+        .coupon-right-brands-overlay .brand-logo-natura-img {
+            height: 29px !important;
+            max-height: 29px !important;
+        }
 
         .coupon-right-brands-overlay .brand-logo-avon-word {
             font-size: 1.05rem;
@@ -1605,7 +1620,7 @@
            <div id="ticketCampaignName" class="fw-bold" style="font-size: 0.85rem; color: var(--avon-color);">-</div>
           </div>
          </div>
-         <div id="ticketItemsList" class="small mb-2" style="max-height: 155px; overflow-y: auto;"></div>
+         <div id="ticketItemsList" class="small mb-2" style="max-height: 115px; overflow-y: auto;"></div>
          <div class="border-top pt-2" style="border-color: rgba(31,24,21,0.18) !important;">
           <div class="d-flex justify-content-between align-items-center">
            <span class="fw-bold small">TOTAL A PAGAR:</span> <span id="ticketTotalAmount" class="fw-bolder fs-5" style="color: var(--avon-color);">$0.00</span>
@@ -5046,12 +5061,46 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const area = document.getElementById('couponCaptureArea');
             if (!area || typeof html2canvas !== 'function') throw new Error('No está disponible el generador de imágenes.');
             refreshLoyaltyCouponPreview();
+            await waitForTicketAssetsReady(area);
+
+            const rect = area.getBoundingClientRect();
+            const scale = 2;
             const canvas = await html2canvas(area, {
-                scale: 2,
+                scale,
                 useCORS: true,
-                backgroundColor: '#F4E6E1'
+                allowTaint: false,
+                backgroundColor: '#F4E6E1',
+                width: Math.max(1, Math.round(rect.width)),
+                height: Math.max(1, Math.round(rect.height)),
+                onclone: (clonedDoc) => {
+                    const clonedArea = clonedDoc.getElementById('couponCaptureArea');
+                    if (!clonedArea) return;
+                    clonedArea.style.boxShadow = 'none';
+                    clonedArea.style.width = `${Math.round(rect.width)}px`;
+                    clonedArea.style.maxWidth = `${Math.round(rect.width)}px`;
+                    clonedArea.querySelectorAll('img').forEach(img => {
+                        if (img.complete && img.naturalWidth === 0) {
+                            img.style.display = 'none';
+                        }
+                    });
+                }
             });
-            return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            return await new Promise((resolve, reject) => {
+                canvas.toBlob((blob) => {
+                    if (blob) return resolve(blob);
+                    try {
+                        const dataUrl = canvas.toDataURL('image/png');
+                        const parts = dataUrl.split(',');
+                        const mime = parts[0].match(/:(.*?);/)[1];
+                        const raw = atob(parts[1]);
+                        const arr = new Uint8Array(raw.length);
+                        for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+                        resolve(new Blob([arr], { type: mime }));
+                    } catch (e) {
+                        reject(e);
+                    }
+                }, 'image/png');
+            });
         }
 
         async function downloadLoyaltyCouponPNG() {
@@ -5060,11 +5109,13 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 if (!blob) throw new Error('No se pudo crear la imagen.');
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
-                const safeName = (document.getElementById('couponModalClientName').value || 'clienta')
+                const safeName = (document.getElementById('couponModalClientName')?.value || 'clienta')
                     .toLowerCase().replace(/[^a-z0-9]+/gi, '_');
                 link.download = `cupon_fidelizacion_${safeName}.png`;
                 link.href = url;
+                document.body.appendChild(link);
                 link.click();
+                document.body.removeChild(link);
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
                 showToastMessage('¡Cupón descargado en PNG!');
             } catch (err) {
