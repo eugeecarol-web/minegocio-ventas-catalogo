@@ -2304,26 +2304,29 @@
             const clientDiscountPct = parseFloat(document.getElementById('itemClientDiscount').value) || 0;
 
             const savedKitUnitCost = isKitComponent
-                ? (Number(editingItem?.unitCost) > 0
-                    ? Number(editingItem.unitCost)
-                    : ((Number(editingItem?.cost) || 0) / Math.max(1, Number(editingItem?.qty) || 1)))
+                ? resolveKitItemProratedCost({ ...editingItem, code: code || editingItem?.code, qty: 1 })
+                : 0;
+            const kitSharePct = isKitComponent
+                ? (Number(editingItem?.kitSharePct) || 0)
                 : 0;
             const wholesaleDiscountPct = isGift
                 ? 100
-                : (isKitComponent && price > 0
-                    ? Math.max(0, Math.min(100, Number((((price - savedKitUnitCost) / price) * 100).toFixed(2))))
+                : (isKitComponent
+                    ? kitSharePct
                     : getWholesaleDiscountForBrand(brand));
 
             const wholesaleCost = isGift
                 ? 0
-                : (isKitComponent ? (savedKitUnitCost * qty) : (price * (1 - (wholesaleDiscountPct / 100)) * qty));
+                : (isKitComponent ? Number((savedKitUnitCost * qty).toFixed(2)) : (price * (1 - (wholesaleDiscountPct / 100)) * qty));
             const finalClientPrice = isNonBillable ? 0 : (price * (1 - (clientDiscountPct / 100)) * qty);
             const profit = isNonBillable ? 0 : (finalClientPrice - wholesaleCost);
             const totalPts = isOwnStock ? 0 : (unitPts * qty);
 
             document.getElementById('previewWholesaleDiscount').textContent = isGift
                 ? '100% (Premio)'
-                : (isKitComponent ? `${wholesaleDiscountPct}% (Prorrateo Kit)` : `${wholesaleDiscountPct}%`);
+                : (isKitComponent
+                    ? (kitSharePct > 0 ? `${kitSharePct}% del costo del kit` : 'Costo fijo prorrateado del kit')
+                    : `${wholesaleDiscountPct}%`);
             document.getElementById('previewItemPoints').textContent = `${totalPts} pts`;
             document.getElementById('previewProfit').textContent = isOwnStock
                 ? (isGift ? '$0.00 (100% ganancia al vender)' : '$0.00 (Al venderse)')
@@ -2401,12 +2404,6 @@
                 return Number.isFinite(savedCost) && savedCost > 0 ? savedCost : 0;
             }
 
-            // Si el ítem ya tiene unitCost fijo asignado, multiplicamos por qty sin alterar por precio de venta
-            const savedUnitCost = Number(item?.unitCost);
-            if (Number.isFinite(savedUnitCost) && savedUnitCost > 0) {
-                return Number((savedUnitCost * qty).toFixed(2));
-            }
-
             const allOrders = Array.isArray(orders) ? orders : [];
             const matchesHeader = (h) => Boolean(
                 h?.isKitHeaderOnly && (
@@ -2422,7 +2419,7 @@
             );
             const hdr = parentOrder?.items?.find(matchesHeader);
 
-            // 1. Si existe tracker con unitCost guardado en el encabezado del kit, usamos ese costo unitario fijo
+            // 1. Fuente principal: tracker del kit con costo prorrateado sobre el costo del kit (independiente del precio de venta)
             if (hdr && Array.isArray(hdr.kitComponentsTracker)) {
                 const tr = hdr.kitComponentsTracker.find(c =>
                     String(c.name || '').trim().toLowerCase() === String(item?.name || '').trim().toLowerCase()
@@ -2441,7 +2438,13 @@
                 }
             }
 
-            // 2. Prorrateo inicial desde el encabezado del kit por valor de referencia del kit (no por precio de venta editado luego)
+            // 2. Si el ítem tiene unitCost fijo guardado, usarlo directamente sin recalcular por precio de venta
+            const savedUnitCost = Number(item?.unitCost);
+            if (Number.isFinite(savedUnitCost) && savedUnitCost > 0) {
+                return Number((savedUnitCost * qty).toFixed(2));
+            }
+
+            // 3. Prorrateo desde el encabezado del kit usando el costo del kit (`hdr.cost`) y la referencia original del kit
             if (hdr && Number(hdr.cost) > 0) {
                 const sameKitItems = [];
                 allOrders.forEach(ord => {
@@ -2590,6 +2593,8 @@
                     points: 0,
                     totalPoints: 0,
                     price: p.refUnit,
+                    refPrice: p.refUnit,
+                    kitSharePct: p.sharePct,
                     unitCost: p.unitCost,
                     discountPct: p.discountPct,
                     clientDiscountPct: 0,
@@ -4749,16 +4754,15 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
 
             const isKitComponent = Boolean(existingItem?.fromKitCode || existingItem?.fromKitSale || /^KIT-/i.test(String(existingItem?.code || '').trim()));
             const savedKitUnitCost = isKitComponent
-                ? (Number(existingItem?.unitCost) > 0
-                    ? Number(existingItem.unitCost)
-                    : ((Number(existingItem?.cost) || 0) / Math.max(1, Number(existingItem?.qty) || 1)))
+                ? resolveKitItemProratedCost({ ...existingItem, code: code || existingItem?.code, qty: 1 })
                 : 0;
+            const kitSharePct = isKitComponent ? (Number(existingItem?.kitSharePct) || 0) : 0;
             const wholesaleDiscountPct = isGift
                 ? 100
                 : (isKitHeaderOnly
                     ? 0
-                    : (isKitComponent && price > 0
-                        ? Math.max(0, Math.min(100, Number((((price - savedKitUnitCost) / price) * 100).toFixed(2))))
+                    : (isKitComponent
+                        ? kitSharePct
                         : getWholesaleDiscountForBrand(brand)));
             const wholesaleCostUnit = isGift
                 ? 0
@@ -4784,11 +4788,12 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 points: unitPts,
                 totalPoints: linePoints,
                 price,
+                ...(isKitComponent ? { unitCost: savedKitUnitCost, kitSharePct } : {}),
                 clientDiscountPct,
                 wholesaleDiscountPct,
                 finalClientPrice: finalClientPriceUnit * qty,
                 profit: unitProfit * qty,
-                cost: wholesaleCostUnit * qty
+                cost: Number((wholesaleCostUnit * qty).toFixed(2))
             };
 
             rememberProductEntry(newItem);
@@ -6174,6 +6179,9 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 points: 0,
                 totalPoints: 0,
                 price: unitPrice,
+                refPrice: Number(stockItem.refPrice ?? stockItem.price) || unitPrice,
+                kitSharePct: Number(stockItem.kitSharePct) || 0,
+                unitCost: unitCost,
                 clientDiscountPct: 0,
                 wholesaleDiscountPct: stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand),
                 finalClientPrice: saleTotal,
