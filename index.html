@@ -2400,7 +2400,66 @@
             };
         }
 
-                function resolveKitItemCostInfo(item, currentOrder = null) {
+                function getRawKitDistributionRowsForProration(parentOrder, headerItem) {
+            if (!parentOrder || !headerItem) return [];
+            const kitQty = Math.max(1, parseInt(headerItem.qty, 10) || 1);
+            const activeGroupId = headerItem.kitGroupId || '';
+            const activeCode = headerItem.code || '';
+
+            const linkedItems = (parentOrder.items || []).filter(it =>
+                !it.isKitHeaderOnly && isItemLinkedToKit(it, activeGroupId, activeCode)
+            );
+
+            const allOrders = Array.isArray(orders) ? orders : [];
+            const linkedClientOrders = allOrders.filter(o => {
+                if (!o || o.id === parentOrder.id) return false;
+                const cLower = String(o.clientName || o.client || '').trim().toLowerCase();
+                if (o.isPureOwnStock || o.isPurePersonalUse || cLower === 'stock propio' || cLower === 'consumo personal') return false;
+                return (o.items || []).some(it =>
+                    !it.isKitHeaderOnly && !it.isOwnStock && !it.isPersonalUse && isItemLinkedToKit(it, activeGroupId, activeCode)
+                );
+            });
+
+            const rows = [];
+            linkedItems.forEach(it => {
+                const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                rows.push({
+                    name: it.name,
+                    qty: perKitQ,
+                    suggestedPrice: Number(it.refPrice ?? it.price) || 0
+                });
+            });
+
+            linkedClientOrders.forEach(co => {
+                (co.items || []).filter(it =>
+                    !it.isKitHeaderOnly && !it.isOwnStock && !it.isPersonalUse && isItemLinkedToKit(it, activeGroupId, activeCode)
+                ).forEach(it => {
+                    const totalQ = Math.max(1, parseInt(it.qty, 10) || 1);
+                    const perKitQ = Math.max(1, Math.round(totalQ / kitQty));
+                    rows.push({
+                        name: it.name,
+                        qty: perKitQ,
+                        suggestedPrice: Number(it.refPrice ?? it.price) || 0
+                    });
+                });
+            });
+
+            if (rows.length === 0 && Array.isArray(headerItem.kitComponentsTracker)) {
+                headerItem.kitComponentsTracker.forEach(tr => {
+                    const perKitQ = Math.max(1, Math.round((Number(tr.initialQty) || 1) / kitQty));
+                    rows.push({
+                        name: tr.name,
+                        qty: perKitQ,
+                        suggestedPrice: Number(tr.refUnitPrice) || 0
+                    });
+                });
+            }
+
+            return rows;
+        }
+
+        function resolveKitItemCostInfo(item, currentOrder = null) {
             const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
             const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
             if (isGift) return { totalCost: 0, unitCost: 0, sharePct: 0 };
@@ -2430,9 +2489,9 @@
                 : allOrders.find(ord => ord && Array.isArray(ord.items) && ord.items.some(matchesHeader));
             const hdr = parentOrder?.items?.find(matchesHeader);
 
-            // 1. Fuente principal: cálculo proporcional exacto igual que en "Distribución del Kit" ("Costo prop.")
+            // 1. Fuente principal: cálculo proporcional exacto igual que en "Distribución del Kit" ("Costo prop.") sin recursión
             if (parentOrder && hdr && Number(hdr.cost) > 0) {
-                const distRows = buildKitDistributionRows(parentOrder, hdr, hdr.kitGroupId, hdr.code);
+                const distRows = getRawKitDistributionRowsForProration(parentOrder, hdr);
                 if (distRows && distRows.length > 0) {
                     const kitQty = Math.max(1, parseInt(hdr.qty, 10) || 1);
                     const totalKitCost = Number(hdr.cost) || 0;
@@ -2875,10 +2934,12 @@
             });
 
             db.collection('orders').orderBy('timestamp', 'desc').onSnapshot(snapshot => {
-                orders = [];
+                const rawOrders = [];
                 snapshot.forEach(doc => {
-                    orders.push(normalizeOrderData({ id: doc.id, ...doc.data() }));
+                    rawOrders.push({ id: doc.id, ...doc.data() });
                 });
+                orders = rawOrders;
+                orders = rawOrders.map(normalizeOrderData);
                 rebuildAutocompleteLists();
                 renderCampaigns();
                 renderCollections();
@@ -4825,7 +4886,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 points: unitPts,
                 totalPoints: linePoints,
                 price,
-                ...(isKitComponent ? { unitCost: savedKitUnitCost, kitSharePct } : {}),
+                ...(isKitComponent ? { unitCost: savedKitUnitCost } : {}),
                 clientDiscountPct,
                 wholesaleDiscountPct,
                 finalClientPrice: finalClientPriceUnit * qty,
