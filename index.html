@@ -1877,7 +1877,28 @@
     </div>
    </div>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Modal para Elegir Tipo de Recordatorio de Pago -->
+  <div class="modal fade" id="paymentReminderChoiceModal" tabindex="-1">
+   <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h5 class="modal-title"><i class="bi bi-bell-fill me-2 text-warning"></i>Recordatorio de Pago por WhatsApp</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <p class="mb-2"><strong id="remChoiceClientName">Cliente</strong> tiene saldo pendiente en <strong id="remChoiceCount">2</strong> pedidos/campañas:</p>
+      <div id="remChoiceList" class="p-2 bg-light rounded border small mb-3"></div>
+      <p class="small text-muted mb-0">¿Cómo querés enviar el recordatorio por WhatsApp?</p>
+     </div>
+     <div class="modal-footer bg-light d-flex flex-column flex-sm-row gap-2">
+      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+      <button type="button" id="remChoiceSingleBtn" class="btn btn-outline-primary btn-sm fw-bold">Solo este pedido</button>
+      <button type="button" id="remChoiceAllBtn" class="btn btn-success btn-sm fw-bold"><i class="bi bi-whatsapp me-1"></i>Enviar unificado (todos)</button>
+     </div>
+    </div>
+   </div>
+  </div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
         // Configuración de Firebase Firestore
         const firebaseConfig = {
@@ -5407,32 +5428,224 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             document.getElementById('saveOrderBtn').innerHTML = '<i class="bi bi-whatsapp me-2"></i> Guardar Pedido y Generar Ticket';
         }
 
-        function sendPaymentReminder(orderId) {
-            const found = orders.find(o => o.id === orderId);
-            if (!found) return;
-            const o = normalizeOrderData(found);
-            const psRem = getOrderPaymentSummary(o.total, o.paidAmount);
-            const total = psRem.total;
-            const paid = psRem.paid;
-            const saldo = psRem.saldo;
-            if (saldo <= 0) return;
+        function formatOrderItemsLinesForWhatsApp(order) {
+            const billable = (order.items || []).filter(i => !i.isOwnStock && !i.isPersonalUse && !i.isKitHeaderOnly);
+            if (!billable.length) return '';
+            return billable.map(i => {
+                const linePrice = Number(i.finalClientPrice ?? ((Number(i.price) || 0) * (Number(i.qty) || 1))) || 0;
+                return `  • [${i.brand || 'Natura'}] ${i.name} x${i.qty || 1} ($${linePrice.toFixed(2)})`;
+            }).join('
+');
+        }
 
-            const campObj = campaigns.find(c => c.name === o.campaign);
-            const dueIso = campObj?.endDate ? getPaymentDueDate(campObj.endDate) : '';
-            const dueLine = dueIso ? `\n📅 *Fecha límite de pago:* ${formatDateAR(dueIso)}` : '';
+        function getOrderCampaignChronologyKey(order) {
+            const campObj = campaigns.find(c => c.name === order.campaign);
+            const endStr = String(campObj?.endDate || '').trim();
+            const tsSec = Number(order?.timestamp?.seconds ?? 0) || 0;
+            return { endStr, tsSec };
+        }
 
-            let text = `¡Hola *${o.clientName}*! 🌸 ¿Cómo estás?\nTe escribo con mucho cariño para recordarte que tenés un saldo pendiente de tu pedido de la campaña *${o.campaign}*:\n`;
-            if (paid > 0) {
-                text += `\n• Total del pedido: $${total.toFixed(2)}\n• Abonado: $${paid.toFixed(2)}`;
-            }
-            text += `\n• *Saldo pendiente: $${saldo.toFixed(2)}*${dueLine}`;
-            text += `\n\nCuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. ¡Muchas gracias por tu confianza! ✨\n*Euge Carol* • 📱 381-519-3109`;
+        function sortPendingOrdersChronologically(list) {
+            return [...list].sort((a, b) => {
+                const ka = getOrderCampaignChronologyKey(a);
+                const kb = getOrderCampaignChronologyKey(b);
+                if (ka.endStr && kb.endStr && ka.endStr !== kb.endStr) {
+                    return ka.endStr.localeCompare(kb.endStr);
+                }
+                if (ka.endStr && !kb.endStr) return -1;
+                if (!ka.endStr && kb.endStr) return 1;
+                return ka.tsSec - kb.tsSec;
+            });
+        }
 
-            const phoneClean = String(o.clientPhone || '').replace(/\D/g, '');
+        function getDueDateIsoForOrder(order) {
+            const campObj = campaigns.find(c => c.name === order.campaign);
+            return campObj?.endDate ? getPaymentDueDate(campObj.endDate) : '';
+        }
+
+        function launchWhatsAppReminderUrl(phoneRaw, text) {
+            const phoneClean = String(phoneRaw || '').replace(/\D/g, '');
             const url = phoneClean
                 ? `https://wa.me/${phoneClean}?text=${encodeURIComponent(text)}`
                 : `https://wa.me/?text=${encodeURIComponent(text)}`;
             window.open(url, '_blank');
+        }
+
+        function buildSingleOrderReminderText(o) {
+            const psRem = getOrderPaymentSummary(o.total, o.paidAmount);
+            const total = psRem.total;
+            const paid = psRem.paid;
+            const saldo = psRem.saldo;
+            const dueIso = getDueDateIsoForOrder(o);
+            const dueLine = dueIso ? `
+📅 *Fecha límite de pago:* ${formatDateAR(dueIso)}` : '';
+            const itemsLines = formatOrderItemsLinesForWhatsApp(o);
+
+            let text = `¡Hola *${o.clientName}*! 🌸 ¿Cómo estás?
+Te escribo con mucho cariño para recordarte que tenés un saldo pendiente de tu pedido de la campaña *${o.campaign}*:
+`;
+            if (itemsLines) {
+                text += `
+${itemsLines}
+`;
+            }
+            if (paid > 0) {
+                text += `
+• Total del pedido: $${total.toFixed(2)}
+• Abonado: $${paid.toFixed(2)}`;
+            }
+            text += `
+• *Saldo pendiente: $${saldo.toFixed(2)}*${dueLine}`;
+            text += `
+
+Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. ¡Muchas gracias por tu confianza! ✨
+*Euge Carol* • 📱 381-519-3109`;
+            return text;
+        }
+
+        function buildConsolidatedReminderText(clientPendingOrders) {
+            const sorted = sortPendingOrdersChronologically(clientPendingOrders);
+            const primary = sorted[sorted.length - 1];
+            const earlierOrders = sorted.slice(0, -1);
+            const latestOrder = sorted[sorted.length - 1];
+
+            let grandTotalSaldo = 0;
+            sorted.forEach(ord => {
+                grandTotalSaldo += getOrderPaymentSummary(ord.total, ord.paidAmount).saldo;
+            });
+
+            let text = `¡Hola *${primary.clientName}*! 🌸 ¿Cómo estás?
+Te escribo con mucho cariño para recordarte el detalle de tus pedidos con saldo pendiente:
+`;
+
+            // Bloque 1: Primeros pedidos (campañas anteriores) con la fecha límite del último pedido de ese grupo
+            if (earlierOrders.length > 0) {
+                const lastEarlierOrder = earlierOrders[earlierOrders.length - 1];
+                const earlierDueIso = getDueDateIsoForOrder(lastEarlierOrder);
+                let earlierSubtotal = 0;
+
+                text += `
+📌 *Pedidos anteriores:*`;
+                earlierOrders.forEach(ord => {
+                    const ps = getOrderPaymentSummary(ord.total, ord.paidAmount);
+                    earlierSubtotal += ps.saldo;
+                    const itemsLines = formatOrderItemsLinesForWhatsApp(ord);
+                    text += `
+
+*Campaña ${ord.campaign}:*`;
+                    if (itemsLines) text += `
+${itemsLines}`;
+                    if (ps.paid > 0) {
+                        text += `
+  Total: $${ps.total.toFixed(2)} | Abonado: $${ps.paid.toFixed(2)} | *Saldo: $${ps.saldo.toFixed(2)}*`;
+                    } else {
+                        text += `
+  *Saldo pendiente: $${ps.saldo.toFixed(2)}*`;
+                    }
+                });
+                if (earlierOrders.length > 1) {
+                    text += `
+Subtotal pedidos anteriores: *$${earlierSubtotal.toFixed(2)}*`;
+                }
+                if (earlierDueIso) {
+                    text += `
+📅 *Fecha límite de pago:* ${formatDateAR(earlierDueIso)}`;
+                }
+            }
+
+            // Bloque 2: Último pedido realizado con su propia fecha límite
+            if (latestOrder) {
+                const psLast = getOrderPaymentSummary(latestOrder.total, latestOrder.paidAmount);
+                const latestDueIso = getDueDateIsoForOrder(latestOrder);
+                const latestItemsLines = formatOrderItemsLinesForWhatsApp(latestOrder);
+
+                text += `
+
+📌 *Último pedido realizado (Campaña ${latestOrder.campaign}):*`;
+                if (latestItemsLines) text += `
+${latestItemsLines}`;
+                if (psLast.paid > 0) {
+                    text += `
+  Total: $${psLast.total.toFixed(2)} | Abonado: $${psLast.paid.toFixed(2)} | *Saldo: $${psLast.saldo.toFixed(2)}*`;
+                } else {
+                    text += `
+  *Saldo pendiente: $${psLast.saldo.toFixed(2)}*`;
+                }
+                if (latestDueIso) {
+                    text += `
+📅 *Fecha límite de pago:* ${formatDateAR(latestDueIso)}`;
+                }
+            }
+
+            text += `
+
+💳 *TOTAL GENERAL PENDIENTE: $${grandTotalSaldo.toFixed(2)}*`;
+            text += `
+
+Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. ¡Muchas gracias por tu confianza! ✨
+*Euge Carol* • 📱 381-519-3109`;
+            return text;
+        }
+
+        function sendPaymentReminder(orderId) {
+            const found = orders.find(o => o.id === orderId);
+            if (!found) return;
+            const targetOrder = normalizeOrderData(found);
+            const targetPs = getOrderPaymentSummary(targetOrder.total, targetOrder.paidAmount);
+            if (targetPs.saldo <= 0) return;
+
+            const clientKey = String(targetOrder.clientName || '').trim().toLowerCase();
+            const allPendingForClient = orders
+                .map(normalizeOrderData)
+                .filter(o => {
+                    if (o.isPureOwnStock || o.isPurePersonalUse || o.isGiftDelivery || o.lastPaymentMethod === 'Regalo ($0)') return false;
+                    if (String(o.clientName || '').trim().toLowerCase() !== clientKey) return false;
+                    return getOrderPaymentSummary(o.total, o.paidAmount).saldo > 0;
+                });
+
+            const clientPhone = targetOrder.clientPhone || (allPendingForClient.find(o => o.clientPhone)?.clientPhone || '');
+
+            if (allPendingForClient.length <= 1) {
+                launchWhatsAppReminderUrl(clientPhone, buildSingleOrderReminderText(targetOrder));
+                return;
+            }
+
+            const sortedPending = sortPendingOrdersChronologically(allPendingForClient);
+            const totalAllSaldo = sortedPending.reduce((s, ord) => s + getOrderPaymentSummary(ord.total, ord.paidAmount).saldo, 0);
+
+            document.getElementById('remChoiceClientName').textContent = targetOrder.clientName;
+            document.getElementById('remChoiceCount').textContent = String(sortedPending.length);
+            document.getElementById('remChoiceList').innerHTML = sortedPending.map(ord => {
+                const ps = getOrderPaymentSummary(ord.total, ord.paidAmount);
+                const dueIso = getDueDateIsoForOrder(ord);
+                return `<div class="d-flex justify-content-between py-1 border-bottom">
+                    <span><strong>${escapeHtml(ord.campaign)}</strong>${dueIso ? ` <small class="text-muted">(Límite: ${formatDateAR(dueIso)})</small>` : ''}</span>
+                    <strong class="text-danger">$${ps.saldo.toFixed(2)}</strong>
+                </div>`;
+            }).join('') + `<div class="d-flex justify-content-between pt-2 fw-bold">
+                <span>Total acumulado:</span>
+                <span class="text-danger">$${totalAllSaldo.toFixed(2)}</span>
+            </div>`;
+
+            const modalEl = document.getElementById('paymentReminderChoiceModal');
+            const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+            const singleBtn = document.getElementById('remChoiceSingleBtn');
+            const allBtn = document.getElementById('remChoiceAllBtn');
+
+            singleBtn.textContent = `Solo ${targetOrder.campaign} ($${targetPs.saldo.toFixed(2)})`;
+            allBtn.innerHTML = `<i class="bi bi-whatsapp me-1"></i>Unificado ($${totalAllSaldo.toFixed(2)})`;
+
+            singleBtn.onclick = () => {
+                modalInstance.hide();
+                launchWhatsAppReminderUrl(clientPhone, buildSingleOrderReminderText(targetOrder));
+            };
+            allBtn.onclick = () => {
+                modalInstance.hide();
+                launchWhatsAppReminderUrl(clientPhone, buildConsolidatedReminderText(sortedPending));
+            };
+
+            modalInstance.show();
         }
 
         function getNextCampaignName(currentName) {
