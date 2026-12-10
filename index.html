@@ -3016,14 +3016,44 @@ function showToastMessage(msg, type = 'success') {
         }
 
 
-        function setupAuthObserver() {
+        function showAuthenticatedApp() {
             const loginScreen = document.getElementById('loginScreen');
             const appContent = document.getElementById('contenido-app');
+            if (loginScreen) {
+                loginScreen.classList.add('d-none');
+                loginScreen.style.display = 'none';
+            }
+            if (appContent) {
+                appContent.classList.remove('d-none');
+                appContent.style.display = '';
+            }
+        }
+
+        function showLoginPanel() {
+            const loginScreen = document.getElementById('loginScreen');
+            const appContent = document.getElementById('contenido-app');
+            if (appContent) {
+                appContent.classList.add('d-none');
+            }
+            if (loginScreen) {
+                loginScreen.classList.remove('d-none');
+                loginScreen.style.display = '';
+            }
+        }
+
+        function setupAuthObserver() {
             if (!auth) {
-                if (loginScreen) loginScreen.classList.add('d-none');
-                if (appContent) appContent.classList.remove('d-none');
+                showAuthenticatedApp();
                 return;
             }
+
+            auth.getRedirectResult().catch(err => {
+                const errorBox = document.getElementById('loginErrorMsg');
+                if (err && errorBox) {
+                    errorBox.textContent = err.message || 'No se pudo completar el inicio de sesión.';
+                    errorBox.classList.remove('d-none');
+                }
+            });
 
             auth.onAuthStateChanged(async user => {
                 const errorBox = document.getElementById('loginErrorMsg');
@@ -3038,15 +3068,13 @@ function showToastMessage(msg, type = 'success') {
                         return;
                     }
                     if (errorBox) errorBox.classList.add('d-none');
-                    if (loginScreen) loginScreen.classList.add('d-none');
-                    if (appContent) appContent.classList.remove('d-none');
+                    showAuthenticatedApp();
                     if (!listenersInitialized) {
                         listenersInitialized = true;
                         initFirebaseListeners();
                     }
                 } else {
-                    if (appContent) appContent.classList.add('d-none');
-                    if (loginScreen) loginScreen.classList.remove('d-none');
+                    showLoginPanel();
                 }
             });
         }
@@ -3057,6 +3085,7 @@ function showToastMessage(msg, type = 'success') {
                 return;
             }
             const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
             const errorBox = document.getElementById('loginErrorMsg');
             const btn = document.getElementById('googleLoginBtn');
             if (errorBox) errorBox.classList.add('d-none');
@@ -3065,8 +3094,10 @@ function showToastMessage(msg, type = 'success') {
                 btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Conectando...';
             }
             try {
-                await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-                await auth.signInWithPopup(provider);
+                const cred = await auth.signInWithPopup(provider);
+                if (cred?.user) {
+                    showAuthenticatedApp();
+                }
             } catch (err) {
                 if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
                     await auth.signInWithRedirect(provider);
@@ -4197,10 +4228,6 @@ function showToastMessage(msg, type = 'success') {
                 console.error('Error al importar pedido de campaña:', err);
                 showImportModalFeedback(`No se pudo importar el pedido: ${err?.code || err?.message || err}`, 'danger');
             }
-        }
-
-        portedOrderRaw();
-            showToastMessage(`¡Pedido de campaña importado en ${selectedCampaign}!`);
         }
 
         function openInvoiceModal(campId, campName, currentAmount) {
