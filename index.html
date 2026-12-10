@@ -3522,6 +3522,23 @@ function showToastMessage(msg, type = 'success') {
             return fallbackBrand || 'Natura';
         }
 
+        function findExistingClientByName(rawName) {
+            const clean = String(rawName || '').trim().toLowerCase();
+            if (!clean) return null;
+            const inSaved = savedClients.find(c => String(c?.name || '').trim().toLowerCase() === clean);
+            if (inSaved) return { name: inSaved.name, phone: inSaved.phone || '' };
+            const inOrders = orders.find(o => {
+                const cName = String(o?.clientName || o?.client || '').trim();
+                const lower = cName.toLowerCase();
+                if (!cName || lower === 'stock propio' || lower === 'consumo personal' || lower === 'cliente') return false;
+                return lower === clean;
+            });
+            if (inOrders) {
+                return { name: inOrders.clientName || inOrders.client, phone: inOrders.clientPhone || inOrders.phone || '' };
+            }
+            return null;
+        }
+
         function parseRawCampaignOrderText(rawText, defaultBrand = 'Natura') {
             const lines = String(rawText || '')
                 .split(/\r?\n/)
@@ -3536,7 +3553,7 @@ function showToastMessage(msg, type = 'success') {
 
                 let cols = line.split('\t').map(c => c.trim());
                 if (cols.length < 4) {
-                    const m = line.match(/^(\S+)\s+(-|\d+)\s+(.+?)\s+(\d+)\s+(Regular|Regalo|Promo|Premio)\s+(-|\$?[\d.,]+)\s+(-|\d+)\s+(-|\$?[\d.,]+)$/i);
+                    const m = line.match(/^(\S+)\s+(-|\d+)\s+(.+?)\s+(\d+)\s+(Regular|Regalo|Muestra|Promo|Premio)\s+(-|\$?[\d.,]+)\s+(-|\d+)\s+(-|\$?[\d.,]+)$/i);
                     if (m) {
                         cols = [m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]];
                     }
@@ -3551,28 +3568,32 @@ function showToastMessage(msg, type = 'success') {
 
                 const qty = Math.max(1, parseInt(cols[3] ?? '1', 10) || 1);
                 const tipoRaw = String(cols[4] || 'Regular').trim().toLowerCase();
-                const isGift = tipoRaw.includes('regalo') || tipoRaw.includes('premio');
+                const isSampleText = tipoRaw.includes('muestra') || /\b(muestra|sample|probador|tester|card fraganciada|sobrecito)\b/i.test(desc);
+                const isGiftRow = tipoRaw.includes('regalo') || tipoRaw.includes('premio');
 
-                const unitCost = isGift ? 0 : parseArgentineMoneyValue(cols[5]);
+                const unitCost = isGiftRow ? 0 : parseArgentineMoneyValue(cols[5]);
                 const totalPtsFromCol6 = parseInt(String(cols[6] ?? '').replace(/\D/g, ''), 10);
                 const unitPtsFromCol1 = parseInt(String(cols[1] ?? '').replace(/\D/g, ''), 10);
-                const linePoints = isGift
-                    ? 0
-                    : (Number.isFinite(totalPtsFromCol6) && cols[6] !== '-'
-                        ? totalPtsFromCol6
-                        : (Number.isFinite(unitPtsFromCol1) && cols[1] !== '-' ? unitPtsFromCol1 * qty : 0));
+                const linePoints = Number.isFinite(totalPtsFromCol6) && cols[6] !== '-'
+                    ? totalPtsFromCol6
+                    : (Number.isFinite(unitPtsFromCol1) && cols[1] !== '-' ? unitPtsFromCol1 * qty : 0);
                 const unitPoints = qty > 0 ? Math.round(linePoints / qty) : 0;
 
-                const parsedNetTotal = isGift ? 0 : parseArgentineMoneyValue(cols[7]);
-                const totalCost = isGift
+                const parsedNetTotal = isGiftRow ? 0 : parseArgentineMoneyValue(cols[7]);
+                const totalCost = isGiftRow
                     ? 0
                     : (parsedNetTotal > 0 ? parsedNetTotal : Math.round(unitCost * qty * 100) / 100);
-                const effectiveUnitCost = isGift
+                const effectiveUnitCost = isGiftRow
                     ? 0
                     : (unitCost > 0 ? unitCost : Math.round((totalCost / qty) * 100) / 100);
 
                 const brand = inferBrandFromDescription(desc, defaultBrand);
-                const looksLikeKit = !isGift && /\b(kit|cj|combo|set)\b/i.test(desc);
+                const looksLikeKit = !isGiftRow && !isSampleText && /\b(kit|cj|combo|set)\b/i.test(desc);
+
+                let defaultDest = 'stock';
+                if (isSampleText) defaultDest = 'sample';
+                else if (isGiftRow) defaultDest = 'gift';
+                else if (looksLikeKit) defaultDest = 'kit';
 
                 results.push({
                     code,
@@ -3581,8 +3602,8 @@ function showToastMessage(msg, type = 'success') {
                     qty,
                     unitPoints,
                     totalPoints: linePoints,
-                    isGift,
-                    destination: looksLikeKit ? 'kit' : 'stock',
+                    isGiftRow,
+                    destination: defaultDest,
                     clientName: '',
                     clientPhone: '',
                     unitCost: effectiveUnitCost,
@@ -3705,7 +3726,13 @@ function showToastMessage(msg, type = 'success') {
                 if (isNaN(idx) || !parsedImportedOrderRows[idx]) return;
                 const cNameEl = tr.querySelector('.imp-row-client-name');
                 const cPhoneEl = tr.querySelector('.imp-row-client-phone');
-                if (cNameEl) parsedImportedOrderRows[idx].clientName = cNameEl.value;
+                if (cNameEl) {
+                    parsedImportedOrderRows[idx].clientName = cNameEl.value;
+                    const matched = findExistingClientByName(cNameEl.value);
+                    if (matched) {
+                        parsedImportedOrderRows[idx].clientPhone = matched.phone || '';
+                    }
+                }
                 if (cPhoneEl) parsedImportedOrderRows[idx].clientPhone = cPhoneEl.value;
             });
         }
@@ -3722,12 +3749,14 @@ function showToastMessage(msg, type = 'success') {
             parsedImportedOrderRows = freshRows.map((fr, i) => {
                 const prev = parsedImportedOrderRows[i];
                 if (prev && prev.code === fr.code && prev.name === fr.name) {
+                    const cName = prev.clientName || '';
+                    const matched = findExistingClientByName(cName);
                     return {
                         ...fr,
                         brand: prev.brand || fr.brand,
-                        destination: prev.destination || 'stock',
-                        clientName: prev.clientName || '',
-                        clientPhone: prev.clientPhone || ''
+                        destination: prev.destination || fr.destination,
+                        clientName: cName,
+                        clientPhone: matched ? (matched.phone || '') : (prev.clientPhone || '')
                     };
                 }
                 return fr;
@@ -3752,38 +3781,51 @@ function showToastMessage(msg, type = 'success') {
             let sumProfit = 0;
 
             tbody.innerHTML = parsedImportedOrderRows.map((row, idx) => {
-                const isGift = Boolean(row.isGift);
-                const dest = isGift ? 'stock' : (row.destination || 'stock');
-                const costTot = isGift ? 0 : (Math.round(row.totalCost * 100) / 100);
-                const costUd = isGift ? 0 : (Math.round(row.unitCost * 100) / 100);
-                const { unitSalePrice } = isGift
+                const dest = row.destination || 'stock';
+                const isGiftDest = dest === 'gift';
+                const isSampleDest = dest === 'sample';
+                const isKitDest = dest === 'kit';
+                const costTot = isGiftDest ? 0 : (Math.round(row.totalCost * 100) / 100);
+                const costUd = isGiftDest ? 0 : (Math.round(row.unitCost * 100) / 100);
+                const { unitSalePrice } = (isGiftDest || isSampleDest || isKitDest)
                     ? { unitSalePrice: 0 }
                     : computeSalePriceFromWholesaleCost(costUd, row.brand);
-                const lineSale = isGift ? 0 : (Math.round(unitSalePrice * row.qty * 100) / 100);
-                const lineProfit = isGift ? 0 : (Math.round((lineSale - costTot) * 100) / 100);
+                const lineSale = (isGiftDest || isSampleDest || isKitDest) ? 0 : (Math.round(unitSalePrice * row.qty * 100) / 100);
+                const lineProfit = (isGiftDest || isSampleDest || isKitDest) ? 0 : (Math.round((lineSale - costTot) * 100) / 100);
 
                 sumPts += Number(row.totalPoints) || 0;
                 sumCost += costTot;
                 sumSale += lineSale;
                 sumProfit += lineProfit;
 
-                const destControlHtml = isGift
-                    ? '<span class="badge bg-warning text-dark">🏆 Premio → Stock</span>'
-                    : `
-                        <select class="form-select form-select-sm py-0 px-1 mb-1" style="min-width: 158px;" onchange="changeImportedRowDest(${idx}, this.value)">
-                            <option value="stock" ${dest === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
-                            <option value="kit" ${dest === 'kit' ? 'selected' : ''}>🎁 Kit a desarmar</option>
-                            <option value="personal" ${dest === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
-                            <option value="client" ${dest === 'client' ? 'selected' : ''}>👤 Cliente</option>
-                        </select>
-                        ${dest === 'kit' ? '<div class="text-muted" style="font-size: 10px;">Luego agregás sus ítems desde <strong>4. Mi Stock → Modificar</strong></div>' : ''}
-                        ${dest === 'client' ? `
-                            <div class="vstack gap-1 mt-1">
-                                <input type="text" list="savedClientsDatalist" class="form-control form-control-sm py-0 px-2 imp-row-client-name" style="font-size: 11px;" placeholder="Nombre del cliente..." value="${escapeHtml(row.clientName || '')}" oninput="updateImportedClientField(${idx}, 'clientName', this.value)" onchange="handleImpRowClientAutocomplete(${idx}, this.value)">
-                                <input type="text" class="form-control form-control-sm py-0 px-2 imp-row-client-phone" style="font-size: 11px;" placeholder="Teléfono / WhatsApp..." value="${escapeHtml(row.clientPhone || '')}" oninput="updateImportedClientField(${idx}, 'clientPhone', this.value)">
-                            </div>
-                        ` : ''}
-                    `;
+                const trimmedClient = String(row.clientName || '').trim();
+                const matchedClient = dest === 'client' ? findExistingClientByName(trimmedClient) : null;
+                const isNewClient = dest === 'client' && trimmedClient.length > 0 && !matchedClient;
+
+                const destControlHtml = `
+                    <select class="form-select form-select-sm py-0 px-1 mb-1" style="min-width: 162px;" onchange="changeImportedRowDest(${idx}, this.value)">
+                        <option value="stock" ${dest === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                        <option value="sample" ${dest === 'sample' ? 'selected' : ''}>🧪 Muestra (Pts y costo)</option>
+                        <option value="gift" ${dest === 'gift' ? 'selected' : ''}>🏆 Premio / Regalo</option>
+                        <option value="kit" ${dest === 'kit' ? 'selected' : ''}>🎁 Kit a desarmar</option>
+                        <option value="personal" ${dest === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                        <option value="client" ${dest === 'client' ? 'selected' : ''}>👤 Cliente</option>
+                    </select>
+                    ${dest === 'sample' ? '<div class="text-muted" style="font-size: 10px;">Suma pts y costo en campaña (no va a stock ni regalos)</div>' : ''}
+                    ${dest === 'kit' ? '<div class="text-muted" style="font-size: 10px;">Luego agregás sus ítems desde <strong>4. Mi Stock → Modificar</strong></div>' : ''}
+                    ${dest === 'client' ? `
+                        <div class="vstack gap-1 mt-1">
+                            <input type="text" list="savedClientsDatalist" class="form-control form-control-sm py-0 px-2 imp-row-client-name" style="font-size: 11px;" placeholder="Nombre del cliente..." value="${escapeHtml(row.clientName || '')}" oninput="handleImpRowClientInput(${idx}, this.value)" onchange="handleImpRowClientInput(${idx}, this.value)">
+                            ${matchedClient ? `
+                                <div class="text-success fw-semibold" style="font-size: 10px;">
+                                    <i class="bi bi-telephone-check"></i> Tel.: ${escapeHtml(matchedClient.phone || 'Sin teléfono guardado')}
+                                </div>
+                            ` : (isNewClient ? `
+                                <input type="text" class="form-control form-control-sm py-0 px-2 imp-row-client-phone" style="font-size: 11px;" placeholder="Tel. cliente nuevo (opcional)..." value="${escapeHtml(row.clientPhone || '')}" oninput="updateImportedClientField(${idx}, 'clientPhone', this.value)">
+                            ` : '')}
+                        </div>
+                    ` : ''}
+                `;
 
                 return `
                     <tr data-row-idx="${idx}">
@@ -3838,14 +3880,39 @@ function showToastMessage(msg, type = 'success') {
             parsedImportedOrderRows[idx][field] = val;
         }
 
-        function handleImpRowClientAutocomplete(idx, val) {
-            updateImportedClientField(idx, 'clientName', val);
-            const clean = String(val || '').trim().toLowerCase();
-            if (!clean || !parsedImportedOrderRows[idx]) return;
-            const match = savedClients.find(c => c.name.toLowerCase() === clean);
-            if (match && match.phone) {
-                parsedImportedOrderRows[idx].clientPhone = match.phone;
-                refreshImportedOrderPreviewTable();
+        function handleImpRowClientInput(idx, val) {
+            if (!parsedImportedOrderRows[idx]) return;
+            const prevMatched = findExistingClientByName(parsedImportedOrderRows[idx].clientName);
+            const nextMatched = findExistingClientByName(val);
+            parsedImportedOrderRows[idx].clientName = val;
+
+            if (nextMatched) {
+                parsedImportedOrderRows[idx].clientPhone = nextMatched.phone || '';
+            } else if (prevMatched) {
+                parsedImportedOrderRows[idx].clientPhone = '';
+            }
+
+            const tr = document.querySelector(`#impOrderPreviewTbody tr[data-row-idx="${idx}"]`);
+            if (tr) {
+                const destCell = tr.children[5];
+                if (destCell) {
+                    const trimmedClient = String(val || '').trim();
+                    const isNewClient = trimmedClient.length > 0 && !nextMatched;
+                    const phoneHtml = nextMatched
+                        ? `<div class="text-success fw-semibold" style="font-size: 10px;"><i class="bi bi-telephone-check"></i> Tel.: ${escapeHtml(nextMatched.phone || 'Sin teléfono guardado')}</div>`
+                        : (isNewClient
+                            ? `<input type="text" class="form-control form-control-sm py-0 px-2 imp-row-client-phone" style="font-size: 11px;" placeholder="Tel. cliente nuevo (opcional)..." value="${escapeHtml(parsedImportedOrderRows[idx].clientPhone || '')}" oninput="updateImportedClientField(${idx}, 'clientPhone', this.value)">`
+                            : '');
+                    const extraContainer = destCell.querySelector('.vstack');
+                    if (extraContainer) {
+                        Array.from(extraContainer.children).forEach((child, cIdx) => {
+                            if (cIdx > 0) child.remove();
+                        });
+                        if (phoneHtml) {
+                            extraContainer.insertAdjacentHTML('beforeend', phoneHtml);
+                        }
+                    }
+                }
             }
         }
 
@@ -3868,7 +3935,7 @@ function showToastMessage(msg, type = 'success') {
                 return;
             }
 
-            const missingClientRow = rows.find(r => !r.isGift && r.destination === 'client' && !String(r.clientName || '').trim());
+            const missingClientRow = rows.find(r => r.destination === 'client' && !String(r.clientName || '').trim());
             if (missingClientRow) {
                 showToastMessage(`Completá el nombre del cliente para "${missingClientRow.name}".`, 'warning');
                 return;
@@ -3914,21 +3981,24 @@ function showToastMessage(msg, type = 'success') {
             const clientGroupsMap = {};
 
             rows.forEach(row => {
-                const isGift = Boolean(row.isGift);
-                const dest = isGift ? 'stock' : (row.destination || 'stock');
+                const dest = row.destination || 'stock';
+                const isGiftDest = dest === 'gift';
+                const isSampleDest = dest === 'sample';
+                const isKitDest = dest === 'kit';
                 const qty = Math.max(1, parseInt(row.qty, 10) || 1);
-                const costTot = isGift ? 0 : (Math.round((Number(row.totalCost) || 0) * 100) / 100);
-                const costUd = isGift ? 0 : (qty > 0 ? Math.round((costTot / qty) * 100) / 100 : 0);
-                const { unitSalePrice, wholesaleDiscPct } = isGift
-                    ? { unitSalePrice: 0, wholesaleDiscPct: 100 }
+                const costTot = isGiftDest ? 0 : (Math.round((Number(row.totalCost) || 0) * 100) / 100);
+                const costUd = isGiftDest ? 0 : (qty > 0 ? Math.round((costTot / qty) * 100) / 100 : 0);
+                const { unitSalePrice, wholesaleDiscPct } = (isGiftDest || isSampleDest || isKitDest)
+                    ? { unitSalePrice: 0, wholesaleDiscPct: isGiftDest ? 100 : 0 }
                     : computeSalePriceFromWholesaleCost(costUd, row.brand);
 
                 const linePts = (dest === 'stock') ? 0 : (Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty));
 
                 if (dest === 'client') {
                     const cName = String(row.clientName || '').trim();
-                    const cPhone = String(row.clientPhone || '').trim();
-                    const cKey = `${cName.toLowerCase()}__${cPhone.replace(/\D/g, '')}`;
+                    const matched = findExistingClientByName(cName);
+                    const cPhone = matched ? (matched.phone || '') : String(row.clientPhone || '').trim();
+                    const cKey = cName.toLowerCase();
                     const lineClientPrice = Math.round(unitSalePrice * qty * 100) / 100;
                     const lineProfit = Math.round((lineClientPrice - costTot) * 100) / 100;
 
@@ -3947,6 +4017,7 @@ function showToastMessage(msg, type = 'success') {
                         isPersonalUse: false,
                         isGift: false,
                         isKitHeaderOnly: false,
+                        isCampaignSample: false,
                         isReadyForImmediateDelivery: true,
                         brand: row.brand || defaultBrand,
                         code: String(row.code || '').trim(),
@@ -3962,7 +4033,7 @@ function showToastMessage(msg, type = 'success') {
                         profit: lineProfit,
                         cost: costTot
                     });
-                } else if (dest === 'kit') {
+                } else if (isKitDest) {
                     const kitSku = String(row.code || '').trim();
                     const kitGroupId = `kit_${kitSku}_${Date.now()}_${campaignOrderItems.length}`;
                     campaignOrderItems.push({
@@ -3970,6 +4041,7 @@ function showToastMessage(msg, type = 'success') {
                         isPersonalUse: false,
                         isGift: false,
                         isKitHeaderOnly: true,
+                        isCampaignSample: false,
                         kitGroupId,
                         kitComponentsTracker: [],
                         brand: row.brand || defaultBrand,
@@ -3992,8 +4064,9 @@ function showToastMessage(msg, type = 'success') {
                     campaignOrderItems.push({
                         isOwnStock: dest === 'stock',
                         isPersonalUse: dest === 'personal',
-                        isGift,
+                        isGift: isGiftDest,
                         isKitHeaderOnly: false,
+                        isCampaignSample: isSampleDest,
                         isReadyForImmediateDelivery: true,
                         brand: row.brand || defaultBrand,
                         code: String(row.code || '').trim(),
@@ -4004,7 +4077,7 @@ function showToastMessage(msg, type = 'success') {
                         totalPoints: linePts,
                         price: unitSalePrice,
                         clientDiscountPct: 0,
-                        wholesaleDiscountPct: isGift ? 100 : wholesaleDiscPct,
+                        wholesaleDiscountPct: isGiftDest ? 100 : wholesaleDiscPct,
                         finalClientPrice: 0,
                         profit: 0,
                         cost: costTot
@@ -4022,10 +4095,10 @@ function showToastMessage(msg, type = 'success') {
             if (campaignOrderItems.length > 0) {
                 const cTotals = recalculateOrderTotals(campaignOrderItems);
                 const hasPersonal = campaignOrderItems.some(i => i.isPersonalUse);
-                const hasStock = campaignOrderItems.some(i => i.isOwnStock);
+                const hasStockOrSampleOrGift = campaignOrderItems.some(i => i.isOwnStock || i.isCampaignSample || i.isGift || i.isKitHeaderOnly);
                 const campOrderDoc = {
                     campaign: selectedCampaign,
-                    clientName: (!hasStock && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                    clientName: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
                     clientPhone: '',
                     items: campaignOrderItems,
                     isPureOwnStock: Boolean(cTotals.isAllStock),
@@ -4035,7 +4108,7 @@ function showToastMessage(msg, type = 'success') {
                     totalCost: cTotals.totalCost,
                     totalPoints: cTotals.totalPoints,
                     paidAmount: 0,
-                    paymentStatus: (!hasStock && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                    paymentStatus: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
                     lastPaymentMethod: '-'
                 };
 
@@ -4242,7 +4315,7 @@ function showToastMessage(msg, type = 'success') {
                     const itemCost = isGift ? 0 : ((Number(it.cost) || 0) || (isPersonalUse && it.fromKitCode ? getKitComponentAssignedCost(o, it) : 0));
                     const itemPts = Number(it.totalPoints ?? ((Number(it.points) || 0) * qty)) || 0;
 
-                    if (isGift && !it.isKitHeaderOnly) {
+                    if (isGift && !it.isKitHeaderOnly && !it.isCampaignSample) {
                         giftRows.push({
                             name: it.name || 'Producto',
                             brand: it.brand || 'Natura',
@@ -6762,14 +6835,14 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                             linkedCount: remainingUnitsInStock,
                             recoveredAmt
                         });
-                    } else if (item.isOwnStock) {
+                    } else if (item.isOwnStock && !item.isCampaignSample) {
                         stockEntries.push({
                             orderId: o.id,
                             campaign: o.campaign,
                             itemIndex: idx,
                             item
                         });
-                    } else if (item.isPersonalUse) {
+                    } else if (item.isPersonalUse && !item.isCampaignSample) {
                         personalEntries.push({
                             orderId: o.id,
                             campaign: o.campaign,
