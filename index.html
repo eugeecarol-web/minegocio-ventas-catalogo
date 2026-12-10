@@ -3971,6 +3971,22 @@ function showToastMessage(msg, type = 'success') {
             }
         }
 
+        function sanitizeForFirestore(val) {
+            if (val === undefined) return null;
+            if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+            if (Array.isArray(val)) return val.map(v => sanitizeForFirestore(v));
+            if (val && typeof val === 'object') {
+                if (val._methodName || typeof val.toDate === 'function') return val;
+                const cleanObj = {};
+                Object.keys(val).forEach(k => {
+                    const sv = sanitizeForFirestore(val[k]);
+                    if (sv !== undefined) cleanObj[k] = sv;
+                });
+                return cleanObj;
+            }
+            return val;
+        }
+
         async function confirmImportCampaignOrder() {
             hideImportModalFeedback();
             try {
@@ -4012,7 +4028,7 @@ function showToastMessage(msg, type = 'success') {
                     };
 
                     if (db) {
-                        const cRef = await db.collection('campaigns').add(newCampDoc);
+                        const cRef = await db.collection('campaigns').add(sanitizeForFirestore(newCampDoc));
                         if (!campaigns.some(c => c.id === cRef.id)) {
                             campaigns.unshift({ id: cRef.id, ...newCampDoc });
                         }
@@ -4168,10 +4184,10 @@ function showToastMessage(msg, type = 'success') {
                     };
 
                     if (db) {
-                        const docRef = await db.collection('orders').add({
+                        const docRef = await db.collection('orders').add(sanitizeForFirestore({
                             ...campOrderDoc,
                             timestamp: nowMs
-                        });
+                        }));
                         const normCampOrder = normalizeOrderData({ id: docRef.id, ...campOrderDoc });
                         if (!orders.some(o => o.id === normCampOrder.id)) {
                             orders.unshift(normCampOrder);
@@ -4203,10 +4219,10 @@ function showToastMessage(msg, type = 'success') {
                     };
 
                     if (db) {
-                        const docRef = await db.collection('orders').add({
+                        const docRef = await db.collection('orders').add(sanitizeForFirestore({
                             ...clientOrderDoc,
                             timestamp: nowMs
-                        });
+                        }));
                         const normCliOrder = normalizeOrderData({ id: docRef.id, ...clientOrderDoc });
                         if (!orders.some(o => o.id === normCliOrder.id)) {
                             orders.unshift(normCliOrder);
