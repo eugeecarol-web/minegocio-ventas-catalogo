@@ -1911,7 +1911,7 @@
      </div>
      <div class="modal-body p-4">
       <div class="row g-3 mb-3">
-       <div class="col-md-5">
+       <div class="col-md-6">
         <label class="form-label fw-bold">Campaña</label>
         <div class="d-flex gap-2">
          <select id="impOrderCampaignSelect" class="form-select" onchange="toggleInlineNewCampaignBox(); refreshImportedOrderPreviewTable();"></select>
@@ -1920,32 +1920,13 @@
          </button>
         </div>
        </div>
-       <div class="col-md-4">
+       <div class="col-md-6">
         <label class="form-label fw-bold">Marca por Defecto (si no se deduce)</label>
         <select id="impOrderDefaultBrand" class="form-select" onchange="refreshImportedOrderPreviewTable()">
          <option value="Natura">Natura 🌸 (Desc. según nivel)</option>
          <option value="Avon">Avon 💄 (Desc. según nivel)</option>
          <option value="Casa &amp; Estilo">Casa &amp; Estilo 🏠 (15% fijo)</option>
         </select>
-       </div>
-       <div class="col-md-3">
-        <label class="form-label fw-bold">Destino de ítems Regulares</label>
-        <select id="impOrderRegularDest" class="form-select" onchange="refreshImportedOrderPreviewTable()">
-         <option value="stock">📦 Stock Propio</option>
-         <option value="personal">🙋‍♀️ Consumo Personal</option>
-         <option value="client">👤 Pedido de Cliente</option>
-        </select>
-       </div>
-      </div>
-
-      <div id="impOrderClientBox" class="row g-2 mb-3 p-3 bg-light rounded border d-none">
-       <div class="col-md-6">
-        <label class="form-label small fw-bold">Nombre del Cliente</label>
-        <input type="text" id="impOrderClientName" list="savedClientsDatalist" class="form-control form-control-sm" placeholder="Ej: Valeria Pérez">
-       </div>
-       <div class="col-md-6">
-        <label class="form-label small fw-bold">WhatsApp del Cliente (opcional)</label>
-        <input type="text" id="impOrderClientPhone" class="form-control form-control-sm" placeholder="Ej: 3815000000">
        </div>
       </div>
 
@@ -3529,13 +3510,13 @@ function showToastMessage(msg, type = 'success') {
 
         function inferBrandFromDescription(desc, fallbackBrand = 'Natura') {
             const d = String(desc || '').toLowerCase();
-            if (/ (avon|black suede|far away|advance techniques|color trend|mark|renew|anew) /i.test(d)) {
+            if (/\b(avon|black suede|far away|advance techniques|color trend|mark|renew|anew)\b/i.test(d)) {
                 return 'Avon';
             }
-            if (/ (casa\s*&\s*estilo|casa y estilo|hogar|sartén|olla|taza|mantel|organizador|recipiente) /i.test(d)) {
+            if (/\b(casa\s*&\s*estilo|casa y estilo|hogar|sartén|olla|taza|mantel|organizador|recipiente)\b/i.test(d)) {
                 return 'Casa & Estilo';
             }
-            if (/ (natura|kaiak|tododia|ekos|lumina|chronos|essencial|humor|una|faces|homem|ilia|nature|erva doce) /i.test(d)) {
+            if (/\b(natura|kaiak|tododia|ekos|lumina|chronos|essencial|humor|una|faces|homem|ilia|nature|erva doce)\b/i.test(d)) {
                 return 'Natura';
             }
             return fallbackBrand || 'Natura';
@@ -3549,11 +3530,11 @@ function showToastMessage(msg, type = 'success') {
 
             const results = [];
             for (const line of lines) {
-                if (/^c[oó]digo /i.test(line) && /descripci[oó]n /i.test(line)) {
+                if (/^c[oó]digo\b/i.test(line) && /descripci[oó]n\b/i.test(line)) {
                     continue;
                 }
 
-                let cols = line.split('	').map(c => c.trim());
+                let cols = line.split('\t').map(c => c.trim());
                 if (cols.length < 4) {
                     const m = line.match(/^(\S+)\s+(-|\d+)\s+(.+?)\s+(\d+)\s+(Regular|Regalo|Promo|Premio)\s+(-|\$?[\d.,]+)\s+(-|\d+)\s+(-|\$?[\d.,]+)$/i);
                     if (m) {
@@ -3600,6 +3581,9 @@ function showToastMessage(msg, type = 'success') {
                     unitPoints,
                     totalPoints: linePoints,
                     isGift,
+                    destination: 'stock',
+                    clientName: '',
+                    clientPhone: '',
                     unitCost: effectiveUnitCost,
                     totalCost
                 });
@@ -3653,13 +3637,6 @@ function showToastMessage(msg, type = 'success') {
                 }
             }
 
-            const destSel = document.getElementById('impOrderRegularDest');
-            const clientBox = document.getElementById('impOrderClientBox');
-            if (destSel && clientBox) {
-                destSel.value = 'stock';
-                clientBox.classList.add('d-none');
-            }
-
             const tierLbl = document.getElementById('impOrderTierLabel');
             if (tierLbl) tierLbl.textContent = `${currentRevellerDiscount}%`;
 
@@ -3674,20 +3651,41 @@ function showToastMessage(msg, type = 'success') {
             refreshImportedOrderPreviewTable();
         }
 
+        function syncImportedRowInputsFromDom() {
+            const tbody = document.getElementById('impOrderPreviewTbody');
+            if (!tbody) return;
+            tbody.querySelectorAll('tr[data-row-idx]').forEach(tr => {
+                const idx = parseInt(tr.dataset.rowIdx, 10);
+                if (isNaN(idx) || !parsedImportedOrderRows[idx]) return;
+                const cNameEl = tr.querySelector('.imp-row-client-name');
+                const cPhoneEl = tr.querySelector('.imp-row-client-phone');
+                if (cNameEl) parsedImportedOrderRows[idx].clientName = cNameEl.value;
+                if (cPhoneEl) parsedImportedOrderRows[idx].clientPhone = cPhoneEl.value;
+            });
+        }
+
         function refreshImportedOrderPreviewTable() {
+            syncImportedRowInputsFromDom();
             const rawText = document.getElementById('impOrderRawTextarea')?.value || '';
             const defaultBrand = document.getElementById('impOrderDefaultBrand')?.value || 'Natura';
-            const regularDest = document.getElementById('impOrderRegularDest')?.value || 'stock';
-            const clientBox = document.getElementById('impOrderClientBox');
-            if (clientBox) {
-                if (regularDest === 'client') clientBox.classList.remove('d-none');
-                else clientBox.classList.add('d-none');
-            }
 
             const tierLbl = document.getElementById('impOrderTierLabel');
             if (tierLbl) tierLbl.textContent = `${currentRevellerDiscount}%`;
 
-            parsedImportedOrderRows = parseRawCampaignOrderText(rawText, defaultBrand);
+            const freshRows = parseRawCampaignOrderText(rawText, defaultBrand);
+            parsedImportedOrderRows = freshRows.map((fr, i) => {
+                const prev = parsedImportedOrderRows[i];
+                if (prev && prev.code === fr.code && prev.name === fr.name) {
+                    return {
+                        ...fr,
+                        brand: prev.brand || fr.brand,
+                        destination: prev.destination || 'stock',
+                        clientName: prev.clientName || '',
+                        clientPhone: prev.clientPhone || ''
+                    };
+                }
+                return fr;
+            });
 
             const tbody = document.getElementById('impOrderPreviewTbody');
             if (!tbody) return;
@@ -3709,6 +3707,7 @@ function showToastMessage(msg, type = 'success') {
 
             tbody.innerHTML = parsedImportedOrderRows.map((row, idx) => {
                 const isGift = Boolean(row.isGift);
+                const dest = isGift ? 'stock' : (row.destination || 'stock');
                 const costTot = isGift ? 0 : (Math.round(row.totalCost * 100) / 100);
                 const costUd = isGift ? 0 : (Math.round(row.unitCost * 100) / 100);
                 const { unitSalePrice } = isGift
@@ -3722,16 +3721,24 @@ function showToastMessage(msg, type = 'success') {
                 sumSale += lineSale;
                 sumProfit += lineProfit;
 
-                const destLabel = isGift
+                const destControlHtml = isGift
                     ? '<span class="badge bg-warning text-dark">🏆 Premio → Stock</span>'
-                    : (regularDest === 'personal'
-                        ? '<span class="badge bg-success">🙋‍♀️ Consumo Personal</span>'
-                        : (regularDest === 'client'
-                            ? '<span class="badge bg-primary">👤 Cliente</span>'
-                            : '<span class="badge bg-info text-dark">📦 Stock Propio</span>'));
+                    : `
+                        <select class="form-select form-select-sm py-0 px-1 mb-1" style="min-width: 145px;" onchange="changeImportedRowDest(${idx}, this.value)">
+                            <option value="stock" ${dest === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                            <option value="personal" ${dest === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                            <option value="client" ${dest === 'client' ? 'selected' : ''}>👤 Cliente</option>
+                        </select>
+                        ${dest === 'client' ? `
+                            <div class="vstack gap-1 mt-1">
+                                <input type="text" list="savedClientsDatalist" class="form-control form-control-sm py-0 px-2 imp-row-client-name" style="font-size: 11px;" placeholder="Nombre del cliente..." value="${escapeHtml(row.clientName || '')}" oninput="updateImportedClientField(${idx}, 'clientName', this.value)" onchange="handleImpRowClientAutocomplete(${idx}, this.value)">
+                                <input type="text" class="form-control form-control-sm py-0 px-2 imp-row-client-phone" style="font-size: 11px;" placeholder="Teléfono / WhatsApp..." value="${escapeHtml(row.clientPhone || '')}" oninput="updateImportedClientField(${idx}, 'clientPhone', this.value)">
+                            </div>
+                        ` : ''}
+                    `;
 
                 return `
-                    <tr>
+                    <tr data-row-idx="${idx}">
                         <td><strong>${escapeHtml(row.code)}</strong></td>
                         <td>${escapeHtml(row.name)}</td>
                         <td>
@@ -3743,7 +3750,7 @@ function showToastMessage(msg, type = 'success') {
                         </td>
                         <td class="text-center fw-bold">${row.qty}</td>
                         <td class="text-center" style="color:#7B3A1D;">${row.totalPoints || 0}</td>
-                        <td>${destLabel}</td>
+                        <td>${destControlHtml}</td>
                         <td class="text-end">$${costUd.toFixed(2)}</td>
                         <td class="text-end text-danger fw-semibold">$${costTot.toFixed(2)}</td>
                         <td class="text-end text-primary fw-bold">$${lineSale.toFixed(2)}</td>
@@ -3765,17 +3772,43 @@ function showToastMessage(msg, type = 'success') {
         }
 
         function changeImportedRowBrand(idx, newBrand) {
+            syncImportedRowInputsFromDom();
             if (!parsedImportedOrderRows[idx]) return;
             parsedImportedOrderRows[idx].brand = newBrand;
             refreshImportedOrderPreviewTable();
         }
 
+        function changeImportedRowDest(idx, newDest) {
+            syncImportedRowInputsFromDom();
+            if (!parsedImportedOrderRows[idx]) return;
+            parsedImportedOrderRows[idx].destination = newDest;
+            refreshImportedOrderPreviewTable();
+        }
+
+        function updateImportedClientField(idx, field, val) {
+            if (!parsedImportedOrderRows[idx]) return;
+            parsedImportedOrderRows[idx][field] = val;
+        }
+
+        function handleImpRowClientAutocomplete(idx, val) {
+            updateImportedClientField(idx, 'clientName', val);
+            const clean = String(val || '').trim().toLowerCase();
+            if (!clean || !parsedImportedOrderRows[idx]) return;
+            const match = savedClients.find(c => c.name.toLowerCase() === clean);
+            if (match && match.phone) {
+                parsedImportedOrderRows[idx].clientPhone = match.phone;
+                refreshImportedOrderPreviewTable();
+            }
+        }
+
         function removeImportedRow(idx) {
+            syncImportedRowInputsFromDom();
             parsedImportedOrderRows.splice(idx, 1);
             refreshImportedOrderPreviewTable();
         }
 
         async function confirmImportCampaignOrder() {
+            syncImportedRowInputsFromDom();
             const defaultBrand = document.getElementById('impOrderDefaultBrand')?.value || 'Natura';
             const rawText = document.getElementById('impOrderRawTextarea')?.value || '';
             const rows = parsedImportedOrderRows.length > 0
@@ -3784,6 +3817,12 @@ function showToastMessage(msg, type = 'success') {
 
             if (!rows.length) {
                 showToastMessage('Pegá al menos una fila válida del pedido para importar.', 'warning');
+                return;
+            }
+
+            const missingClientRow = rows.find(r => !r.isGift && r.destination === 'client' && !String(r.clientName || '').trim());
+            if (missingClientRow) {
+                showToastMessage(`Completá el nombre del cliente para "${missingClientRow.name}".`, 'warning');
                 return;
             }
 
@@ -3823,17 +3862,12 @@ function showToastMessage(msg, type = 'success') {
                 return;
             }
 
-            const regularDest = document.getElementById('impOrderRegularDest')?.value || 'stock';
-            const clientNameInput = (document.getElementById('impOrderClientName')?.value || '').trim();
-            const clientPhoneInput = (document.getElementById('impOrderClientPhone')?.value || '').trim();
+            const campaignOrderItems = [];
+            const clientGroupsMap = {};
 
-            if (regularDest === 'client' && !clientNameInput) {
-                showToastMessage('Ingresá el nombre del cliente para importar los ítems regulares.', 'warning');
-                return;
-            }
-
-            const builtItems = rows.map(row => {
+            rows.forEach(row => {
                 const isGift = Boolean(row.isGift);
+                const dest = isGift ? 'stock' : (row.destination || 'stock');
                 const qty = Math.max(1, parseInt(row.qty, 10) || 1);
                 const costTot = isGift ? 0 : (Math.round((Number(row.totalCost) || 0) * 100) / 100);
                 const costUd = isGift ? 0 : (qty > 0 ? Math.round((costTot / qty) * 100) / 100 : 0);
@@ -3841,81 +3875,145 @@ function showToastMessage(msg, type = 'success') {
                     ? { unitSalePrice: 0, wholesaleDiscPct: 100 }
                     : computeSalePriceFromWholesaleCost(costUd, row.brand);
 
-                const isOwnStock = isGift ? true : (regularDest === 'stock');
-                const isPersonalUse = !isGift && regularDest === 'personal';
-                const isClientItem = !isGift && regularDest === 'client';
+                const linePts = (dest === 'stock') ? 0 : (Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty));
 
-                const lineClientPrice = isClientItem ? Math.round(unitSalePrice * qty * 100) / 100 : 0;
-                const lineProfit = isClientItem ? Math.round((lineClientPrice - costTot) * 100) / 100 : 0;
-                const linePts = isOwnStock ? 0 : (Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty));
+                if (dest === 'client') {
+                    const cName = String(row.clientName || '').trim();
+                    const cPhone = String(row.clientPhone || '').trim();
+                    const cKey = `${cName.toLowerCase()}__${cPhone.replace(/\D/g, '')}`;
+                    const lineClientPrice = Math.round(unitSalePrice * qty * 100) / 100;
+                    const lineProfit = Math.round((lineClientPrice - costTot) * 100) / 100;
 
-                return {
-                    isOwnStock,
-                    isPersonalUse,
-                    isGift,
-                    isKitHeaderOnly: false,
-                    isReadyForImmediateDelivery: true,
-                    brand: row.brand || defaultBrand,
-                    code: String(row.code || '').trim(),
-                    page: '',
-                    name: String(row.name || '').trim(),
-                    qty,
-                    points: Number(row.unitPoints) || 0,
-                    totalPoints: linePts,
-                    price: unitSalePrice,
-                    clientDiscountPct: 0,
-                    wholesaleDiscountPct: isGift ? 100 : wholesaleDiscPct,
-                    finalClientPrice: lineClientPrice,
-                    profit: lineProfit,
-                    cost: costTot
-                };
+                    if (!clientGroupsMap[cKey]) {
+                        clientGroupsMap[cKey] = {
+                            clientName: cName,
+                            clientPhone: cPhone,
+                            items: []
+                        };
+                    } else if (cPhone && !clientGroupsMap[cKey].clientPhone) {
+                        clientGroupsMap[cKey].clientPhone = cPhone;
+                    }
+
+                    clientGroupsMap[cKey].items.push({
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        isGift: false,
+                        isKitHeaderOnly: false,
+                        isReadyForImmediateDelivery: true,
+                        brand: row.brand || defaultBrand,
+                        code: String(row.code || '').trim(),
+                        page: '',
+                        name: String(row.name || '').trim(),
+                        qty,
+                        points: Number(row.unitPoints) || 0,
+                        totalPoints: Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty),
+                        price: unitSalePrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: wholesaleDiscPct,
+                        finalClientPrice: lineClientPrice,
+                        profit: lineProfit,
+                        cost: costTot
+                    });
+                } else {
+                    campaignOrderItems.push({
+                        isOwnStock: dest === 'stock',
+                        isPersonalUse: dest === 'personal',
+                        isGift,
+                        isKitHeaderOnly: false,
+                        isReadyForImmediateDelivery: true,
+                        brand: row.brand || defaultBrand,
+                        code: String(row.code || '').trim(),
+                        page: '',
+                        name: String(row.name || '').trim(),
+                        qty,
+                        points: Number(row.unitPoints) || 0,
+                        totalPoints: linePts,
+                        price: unitSalePrice,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: isGift ? 100 : wholesaleDiscPct,
+                        finalClientPrice: 0,
+                        profit: 0,
+                        cost: costTot
+                    });
+                }
             });
 
-            builtItems.forEach(it => rememberProductEntry(it));
-            if (regularDest === 'client' && clientNameInput) {
-                rememberClientEntry(clientNameInput, clientPhoneInput);
-            }
+            [...campaignOrderItems, ...Object.values(clientGroupsMap).flatMap(g => g.items)]
+                .forEach(it => rememberProductEntry(it));
+            Object.values(clientGroupsMap).forEach(g => {
+                rememberClientEntry(g.clientName, g.clientPhone);
+            });
             rebuildAutocompleteLists();
 
-            const totals = recalculateOrderTotals(builtItems);
-            const isAllStock = regularDest === 'stock' || (regularDest === 'personal' && builtItems.every(i => i.isGift));
-            const isAllPersonalUse = regularDest === 'personal' && builtItems.some(i => i.isPersonalUse);
-            const finalClientName = regularDest === 'client'
-                ? clientNameInput
-                : (isAllPersonalUse ? 'Consumo Personal' : 'Stock Propio');
+            if (campaignOrderItems.length > 0) {
+                const cTotals = recalculateOrderTotals(campaignOrderItems);
+                const hasPersonal = campaignOrderItems.some(i => i.isPersonalUse);
+                const hasStock = campaignOrderItems.some(i => i.isOwnStock);
+                const campOrderDoc = {
+                    campaign: selectedCampaign,
+                    clientName: (!hasStock && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                    clientPhone: '',
+                    items: campaignOrderItems,
+                    isPureOwnStock: Boolean(cTotals.isAllStock),
+                    isPurePersonalUse: Boolean(cTotals.isAllPersonalUse),
+                    total: 0,
+                    totalProfit: 0,
+                    totalCost: cTotals.totalCost,
+                    totalPoints: cTotals.totalPoints,
+                    paidAmount: 0,
+                    paymentStatus: (!hasStock && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                    lastPaymentMethod: '-'
+                };
 
-            const orderDoc = {
-                campaign: selectedCampaign,
-                clientName: finalClientName,
-                clientPhone: regularDest === 'client' ? clientPhoneInput : '',
-                items: builtItems,
-                isPureOwnStock: Boolean(totals.isAllStock),
-                isPurePersonalUse: Boolean(totals.isAllPersonalUse),
-                total: totals.total,
-                totalProfit: totals.totalProfit,
-                totalCost: totals.totalCost,
-                totalPoints: totals.totalPoints,
-                paidAmount: 0,
-                paymentStatus: totals.isAllStock ? 'Stock Propio' : (totals.isAllPersonalUse ? 'Consumo Personal' : 'Pendiente'),
-                lastPaymentMethod: '-'
-            };
+                if (db) {
+                    await db.collection('orders').add({
+                        ...campOrderDoc,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    orders.unshift(normalizeOrderData({ id: 'local-imp-camp-' + Date.now(), ...campOrderDoc }));
+                }
+            }
 
-            if (db) {
-                await db.collection('orders').add({
-                    ...orderDoc,
-                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                });
-            } else {
-                orders.unshift(normalizeOrderData({ id: 'local-imp-' + Date.now(), ...orderDoc }));
+            for (const grp of Object.values(clientGroupsMap)) {
+                const gTotals = recalculateOrderTotals(grp.items);
+                const clientOrderDoc = {
+                    campaign: selectedCampaign,
+                    clientName: grp.clientName,
+                    clientPhone: grp.clientPhone || '',
+                    items: grp.items,
+                    isPureOwnStock: false,
+                    isPurePersonalUse: false,
+                    total: gTotals.total,
+                    totalProfit: gTotals.totalProfit,
+                    totalCost: gTotals.totalCost,
+                    totalPoints: gTotals.totalPoints,
+                    paidAmount: 0,
+                    paymentStatus: 'Pendiente',
+                    lastPaymentMethod: '-',
+                    paymentHistory: []
+                };
+
+                if (db) {
+                    await db.collection('orders').add({
+                        ...clientOrderDoc,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    orders.unshift(normalizeOrderData({ id: 'local-imp-cli-' + Date.now() + Math.random(), ...clientOrderDoc }));
+                }
+            }
+
+            if (!db) {
                 refreshAllViews();
             }
 
             bootstrap.Modal.getInstance(document.getElementById('importCampaignOrderModal')).hide();
             clearImportedOrderRaw();
-            showToastMessage(`¡Pedido de campaña importado en ${selectedCampaign} (${builtItems.length} ítems)!`);
+            showToastMessage(`¡Pedido de campaña importado en ${selectedCampaign}!`);
         }
 
-function openInvoiceModal(campId, campName, currentAmount) {
+        function openInvoiceModal(campId, campName, currentAmount) {
             document.getElementById('invCampaignId').value = campId;
             document.getElementById('invCampaignName').textContent = campName;
             document.getElementById('invAmount').value = currentAmount || '';
