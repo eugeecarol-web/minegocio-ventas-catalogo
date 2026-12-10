@@ -3083,10 +3083,15 @@ function showToastMessage(msg, type = 'success') {
                 btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Conectando...';
             }
             try {
+                await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
                 await auth.signInWithPopup(provider);
             } catch (err) {
+                if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+                    await auth.signInWithRedirect(provider);
+                    return;
+                }
                 if (err?.code !== 'auth/popup-closed-by-user' && errorBox) {
-                    errorBox.textContent = 'No se pudo iniciar sesión con Google. Verificá que Google esté habilitado en Firebase.';
+                    errorBox.textContent = err?.message || 'No se pudo iniciar sesión con Google. Verificá que Google esté habilitado en Firebase.';
                     errorBox.classList.remove('d-none');
                 }
             } finally {
@@ -3538,9 +3543,7 @@ function showToastMessage(msg, type = 'success') {
 
         function parseRawCampaignOrderText(rawText, defaultBrand = 'Natura') {
             const lines = String(rawText || '')
-                .split(/
-?
-/)
+                .split(/\r?\n/)
                 .map(l => l.trim())
                 .filter(Boolean);
 
