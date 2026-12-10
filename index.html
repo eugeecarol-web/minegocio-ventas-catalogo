@@ -3572,6 +3572,7 @@ function showToastMessage(msg, type = 'success') {
                     : (unitCost > 0 ? unitCost : Math.round((totalCost / qty) * 100) / 100);
 
                 const brand = inferBrandFromDescription(desc, defaultBrand);
+                const looksLikeKit = !isGift && /\b(kit|cj|combo|set)\b/i.test(desc);
 
                 results.push({
                     code,
@@ -3581,7 +3582,7 @@ function showToastMessage(msg, type = 'success') {
                     unitPoints,
                     totalPoints: linePoints,
                     isGift,
-                    destination: 'stock',
+                    destination: looksLikeKit ? 'kit' : 'stock',
                     clientName: '',
                     clientPhone: '',
                     unitCost: effectiveUnitCost,
@@ -3621,27 +3622,72 @@ function showToastMessage(msg, type = 'success') {
             }
         }
 
-        function openImportCampaignOrderModal() {
+        function getAvailableCampaignsForSelect() {
+            const list = [];
+            const seen = new Set();
+            getOrderedCampaigns().forEach(c => {
+                const name = String(c?.name || c?.campaign || c?.title || '').trim();
+                if (!name) return;
+                const key = name.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                list.push({ name, status: c.status || 'Activa' });
+            });
+            orders.forEach(o => {
+                const name = String(o?.campaign || '').trim();
+                if (!name) return;
+                const key = name.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                list.push({ name, status: 'En pedidos' });
+            });
+            return list;
+        }
+
+        function populateImportCampaignSelect(preserveCurrent = true) {
             const sel = document.getElementById('impOrderCampaignSelect');
-            if (sel) {
-                const activeOrFirst = campaigns.find(c => c.status === 'Activa') || campaigns[0];
-                sel.innerHTML = '<option value="">Seleccionar campaña existente...</option>' +
-                    campaigns.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.status || '')})</option>`).join('') +
-                    '<option value="__NEW_CAMPAIGN__">➕ Crear nueva campaña...</option>';
-                if (activeOrFirst) {
-                    sel.value = activeOrFirst.name;
-                    toggleInlineNewCampaignBox(false);
-                } else {
-                    sel.value = '__NEW_CAMPAIGN__';
-                    toggleInlineNewCampaignBox(true);
-                }
+            if (!sel) return;
+            const prevVal = preserveCurrent ? sel.value : '';
+            const avail = getAvailableCampaignsForSelect();
+            const activeOrFirst = avail.find(c => c.status === 'Activa') || avail[0];
+
+            sel.innerHTML = '<option value="">Seleccionar campaña existente...</option>' +
+                avail.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.status)})</option>`).join('') +
+                '<option value="__NEW_CAMPAIGN__">➕ Crear nueva campaña...</option>';
+
+            if (prevVal && (prevVal === '__NEW_CAMPAIGN__' || avail.some(c => c.name === prevVal))) {
+                sel.value = prevVal;
+                toggleInlineNewCampaignBox(prevVal === '__NEW_CAMPAIGN__');
+            } else if (activeOrFirst) {
+                sel.value = activeOrFirst.name;
+                toggleInlineNewCampaignBox(false);
+            } else {
+                sel.value = '__NEW_CAMPAIGN__';
+                toggleInlineNewCampaignBox(true);
             }
+        }
+
+        async function openImportCampaignOrderModal() {
+            populateImportCampaignSelect(false);
 
             const tierLbl = document.getElementById('impOrderTierLabel');
             if (tierLbl) tierLbl.textContent = `${currentRevellerDiscount}%`;
 
             refreshImportedOrderPreviewTable();
             new bootstrap.Modal(document.getElementById('importCampaignOrderModal')).show();
+
+            if (campaigns.length === 0 && db) {
+                try {
+                    const snap = await db.collection('campaigns').get();
+                    if (!snap.empty && campaigns.length === 0) {
+                        snap.forEach(doc => campaigns.push({ id: doc.id, ...doc.data() }));
+                        updateCampaignSelects();
+                        populateImportCampaignSelect(false);
+                    }
+                } catch (err) {
+                    console.warn('No se pudieron consultar campañas al abrir importador:', err);
+                }
+            }
         }
 
         function clearImportedOrderRaw() {
@@ -3724,11 +3770,13 @@ function showToastMessage(msg, type = 'success') {
                 const destControlHtml = isGift
                     ? '<span class="badge bg-warning text-dark">🏆 Premio → Stock</span>'
                     : `
-                        <select class="form-select form-select-sm py-0 px-1 mb-1" style="min-width: 145px;" onchange="changeImportedRowDest(${idx}, this.value)">
+                        <select class="form-select form-select-sm py-0 px-1 mb-1" style="min-width: 158px;" onchange="changeImportedRowDest(${idx}, this.value)">
                             <option value="stock" ${dest === 'stock' ? 'selected' : ''}>📦 Stock Propio</option>
+                            <option value="kit" ${dest === 'kit' ? 'selected' : ''}>🎁 Kit a desarmar</option>
                             <option value="personal" ${dest === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
                             <option value="client" ${dest === 'client' ? 'selected' : ''}>👤 Cliente</option>
                         </select>
+                        ${dest === 'kit' ? '<div class="text-muted" style="font-size: 10px;">Luego agregás sus ítems desde <strong>4. Mi Stock → Modificar</strong></div>' : ''}
                         ${dest === 'client' ? `
                             <div class="vstack gap-1 mt-1">
                                 <input type="text" list="savedClientsDatalist" class="form-control form-control-sm py-0 px-2 imp-row-client-name" style="font-size: 11px;" placeholder="Nombre del cliente..." value="${escapeHtml(row.clientName || '')}" oninput="updateImportedClientField(${idx}, 'clientName', this.value)" onchange="handleImpRowClientAutocomplete(${idx}, this.value)">
@@ -3914,6 +3962,32 @@ function showToastMessage(msg, type = 'success') {
                         profit: lineProfit,
                         cost: costTot
                     });
+                } else if (dest === 'kit') {
+                    const kitSku = String(row.code || '').trim();
+                    const kitGroupId = `kit_${kitSku}_${Date.now()}_${campaignOrderItems.length}`;
+                    campaignOrderItems.push({
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        isGift: false,
+                        isKitHeaderOnly: true,
+                        kitGroupId,
+                        kitComponentsTracker: [],
+                        brand: row.brand || defaultBrand,
+                        code: kitSku,
+                        page: '',
+                        name: `${String(row.name || 'Kit').trim()} (Kit a desarmar)`,
+                        qty,
+                        points: Number(row.unitPoints) || 0,
+                        totalPoints: linePts,
+                        price: unitSalePrice,
+                        unitCost: costUd,
+                        discountPct: wholesaleDiscPct,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct,
+                        finalClientPrice: 0,
+                        cost: costTot,
+                        profit: 0
+                    });
                 } else {
                     campaignOrderItems.push({
                         isOwnStock: dest === 'stock',
@@ -4040,18 +4114,19 @@ function showToastMessage(msg, type = 'success') {
                 document.getElementById('kitCampaignSelect'),
                 document.getElementById('editKitCampaignSelect')
             ];
+            const availCampaigns = getAvailableCampaignsForSelect();
             selects.forEach(select => {
                 if (!select) return;
                 const currentVal = select.value;
                 select.innerHTML = select.id === 'filterCampaignSelect'
                     ? '<option value="">Todas las campañas</option>'
                     : '<option value="">Seleccionar Campaña...</option>';
-                campaigns.forEach(c => {
-                    select.innerHTML += `<option value="${c.name}">${c.name} (${c.status})</option>`;
+                availCampaigns.forEach(c => {
+                    select.innerHTML += `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.status)})</option>`;
                 });
                 if (currentVal) select.value = currentVal;
                 else if (select.id === 'kitCampaignSelect') {
-                    const activeOrFirst = campaigns.find(c => c.status === 'Activa') || campaigns[0];
+                    const activeOrFirst = availCampaigns.find(c => c.status === 'Activa') || availCampaigns[0];
                     if (activeOrFirst) select.value = activeOrFirst.name;
                 }
             });
@@ -4060,11 +4135,13 @@ function showToastMessage(msg, type = 'success') {
             if (dashSelect) {
                 const prevDashVal = dashSelect.value;
                 dashSelect.innerHTML = '<option value="">Todas las campañas</option>';
-                campaigns.forEach(c => {
-                    dashSelect.innerHTML += `<option value="${c.name}">${c.name} (${c.status})</option>`;
+                availCampaigns.forEach(c => {
+                    dashSelect.innerHTML += `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.status)})</option>`;
                 });
                 if (prevDashVal) dashSelect.value = prevDashVal;
             }
+
+            populateImportCampaignSelect(true);
         }
 
         function renderModule5Dashboard() {
@@ -4893,7 +4970,7 @@ function showToastMessage(msg, type = 'success') {
             const totalKitCost = Number(headerItem.cost) || 0;
             const unitPts = Math.max(0, parseInt(headerItem.points, 10) || 0);
             const totalPts = Number(headerItem.totalPoints ?? (unitPts * kitQty)) || 0;
-            const cleanName = String(headerItem.name || 'Kit').replace(/\s*\(Kit distribuido\)\s*$/i, '');
+            const cleanName = String(headerItem.name || 'Kit').replace(/\s*\(Kit (?:distribuido|a desarmar)\)\s*$/i, '');
 
             document.getElementById('viewKitDistTitle').textContent = cleanName;
             document.getElementById('viewKitDistSku').textContent = `SKU: ${headerItem.code || 'S/C'}`;
@@ -4987,7 +5064,7 @@ function showToastMessage(msg, type = 'success') {
             document.getElementById('editKitCampaignSelect').value = targetOrder.campaign || '';
             document.getElementById('editKitBrandSelect').value = headerItem.brand || 'Natura';
             document.getElementById('editKitSkuInput').value = headerItem.code || '';
-            document.getElementById('editKitNameInput').value = String(headerItem.name || 'Kit').replace(/\s*\(Kit distribuido\)\s*$/i, '');
+            document.getElementById('editKitNameInput').value = String(headerItem.name || 'Kit').replace(/\s*\(Kit (?:distribuido|a desarmar)\)\s*$/i, '');
             document.getElementById('editKitQtyInput').value = String(kitQty);
             document.getElementById('editKitPointsInput').value = String(Math.max(0, parseInt(headerItem.points, 10) || 0));
             document.getElementById('editKitPaidInput').value = paidPerKit > 0 ? String(Number(paidPerKit.toFixed(2))) : '';
@@ -6708,9 +6785,15 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                     const tracker = Array.isArray(entry.item.kitComponentsTracker) ? entry.item.kitComponentsTracker : [];
                     const initial = tracker.reduce((sum, c) => sum + (Number(c.initialQty) || 0), 0);
                     const remaining = tracker.length ? tracker.reduce((sum, c) => sum + (Number(c.remainingStockQty) || 0), 0) : entry.linkedCount;
-                    return initial <= 0 ? 'Activo' : remaining <= 0 ? 'Desarmado' : remaining < initial ? 'Desarmado parcialmente' : 'Activo';
+                    if (initial <= 0) return 'Pendiente de desarmar';
+                    return remaining <= 0 ? 'Desarmado' : remaining < initial ? 'Desarmado parcialmente' : 'Activo';
                 };
-                const filteredKits = unpackedKitEntries.filter(entry => kitStatusFilter === 'all' || (kitStatusFilter === 'active' ? getKitStatus(entry) === 'Activo' : getKitStatus(entry) !== 'Activo'));
+                const filteredKits = unpackedKitEntries.filter(entry => {
+                    const st = getKitStatus(entry);
+                    if (kitStatusFilter === 'all') return true;
+                    if (kitStatusFilter === 'active') return st === 'Activo' || st === 'Pendiente de desarmar';
+                    return st !== 'Activo' && st !== 'Pendiente de desarmar';
+                });
                 const visibleKits = sortStockRows(filteredKits, 'kits', (entry, col) => {
                     const it = entry.item;
                     if (col === 'name') return it.name || '';
