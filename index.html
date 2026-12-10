@@ -1396,6 +1396,7 @@
        <span>Inversión total (kits): <strong class="text-danger" id="kitPreviewCost">$0.00</strong></span> <span>Venta / recupero estimado: <strong class="text-success" id="kitPreviewSuggested">$0.00</strong></span> <span>Puntos a sumar: <strong style="color:#7B3A1D;" id="kitPreviewPoints">0 pts</strong></span>
       </div>
      </div>
+     <div id="impOrderModalAlert" class="alert alert-warning py-2 px-3 small d-none mx-4 mb-2" role="alert"></div>
      <div class="modal-footer bg-light">
       <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button> <button type="button" class="btn btn-success fw-bold" onclick="confirmUnpackKitToStock()"> <i class="bi bi-check2-circle me-1"></i> Cargar Kit y Aplicar Distribución </button>
      </div>
@@ -3922,241 +3923,283 @@ function showToastMessage(msg, type = 'success') {
             refreshImportedOrderPreviewTable();
         }
 
+        function showImportModalFeedback(msg, type = 'warning') {
+            showToastMessage(msg, type);
+            const alertEl = document.getElementById('impOrderModalAlert');
+            if (!alertEl) return;
+            alertEl.className = `alert alert-${type} py-2 px-3 small mx-4 mb-2`;
+            alertEl.textContent = msg;
+            alertEl.classList.remove('d-none');
+        }
+
+        function hideImportModalFeedback() {
+            const alertEl = document.getElementById('impOrderModalAlert');
+            if (alertEl) {
+                alertEl.classList.add('d-none');
+                alertEl.textContent = '';
+            }
+        }
+
         async function confirmImportCampaignOrder() {
-            syncImportedRowInputsFromDom();
-            const defaultBrand = document.getElementById('impOrderDefaultBrand')?.value || 'Natura';
-            const rawText = document.getElementById('impOrderRawTextarea')?.value || '';
-            const rows = parsedImportedOrderRows.length > 0
-                ? parsedImportedOrderRows
-                : parseRawCampaignOrderText(rawText, defaultBrand);
+            hideImportModalFeedback();
+            try {
+                syncImportedRowInputsFromDom();
+                const defaultBrand = document.getElementById('impOrderDefaultBrand')?.value || 'Natura';
+                const rawText = document.getElementById('impOrderRawTextarea')?.value || '';
+                const rows = parsedImportedOrderRows.length > 0
+                    ? parsedImportedOrderRows
+                    : parseRawCampaignOrderText(rawText, defaultBrand);
 
-            if (!rows.length) {
-                showToastMessage('Pegá al menos una fila válida del pedido para importar.', 'warning');
-                return;
-            }
-
-            const missingClientRow = rows.find(r => r.destination === 'client' && !String(r.clientName || '').trim());
-            if (missingClientRow) {
-                showToastMessage(`Completá el nombre del cliente para "${missingClientRow.name}".`, 'warning');
-                return;
-            }
-
-            let selectedCampaign = document.getElementById('impOrderCampaignSelect')?.value || '';
-            if (selectedCampaign === '__NEW_CAMPAIGN__') {
-                const newName = (document.getElementById('impNewCampName')?.value || '').trim();
-                if (!newName) {
-                    showToastMessage('Completá el nombre de la nueva campaña.', 'warning');
+                if (!rows.length) {
+                    showImportModalFeedback('No se detectaron filas válidas para importar. Verificá que el texto pegado tenga código, descripción y cantidad.', 'warning');
                     return;
                 }
-                const newCampDoc = {
-                    name: newName,
-                    status: document.getElementById('impNewCampStatus')?.value || 'Activa',
-                    startDate: document.getElementById('impNewCampStart')?.value || '',
-                    endDate: document.getElementById('impNewCampEnd')?.value || '',
-                    shippingCost: Math.max(0, parseFloat(document.getElementById('impNewCampShipping')?.value) || 0),
-                    linkNatura: (document.getElementById('impNewCampLinkNatura')?.value || '').trim(),
-                    linkAvon: (document.getElementById('impNewCampLinkAvon')?.value || '').trim(),
-                    linkCasa: (document.getElementById('impNewCampLinkCasa')?.value || '').trim(),
-                    invoicePaid: 0
-                };
 
-                if (db) {
-                    const cRef = await db.collection('campaigns').add(newCampDoc);
-                    if (!campaigns.some(c => c.id === cRef.id)) {
-                        campaigns.unshift({ id: cRef.id, ...newCampDoc });
+                const missingClientRow = rows.find(r => r.destination === 'client' && !String(r.clientName || '').trim());
+                if (missingClientRow) {
+                    showImportModalFeedback(`Completá el nombre del cliente para "${missingClientRow.name}".`, 'warning');
+                    return;
+                }
+
+                let selectedCampaign = String(document.getElementById('impOrderCampaignSelect')?.value || '').trim();
+                if (selectedCampaign === '__NEW_CAMPAIGN__') {
+                    const newName = (document.getElementById('impNewCampName')?.value || '').trim();
+                    if (!newName) {
+                        showImportModalFeedback('Completá el nombre de la nueva campaña.', 'warning');
+                        return;
                     }
-                } else {
-                    campaigns.unshift({ id: 'local-camp-' + Date.now(), ...newCampDoc });
-                }
-                selectedCampaign = newName;
-                updateCampaignSelects();
-            }
+                    const newCampDoc = {
+                        name: newName,
+                        status: document.getElementById('impNewCampStatus')?.value || 'Activa',
+                        startDate: document.getElementById('impNewCampStart')?.value || '',
+                        endDate: document.getElementById('impNewCampEnd')?.value || '',
+                        shippingCost: Math.max(0, parseFloat(document.getElementById('impNewCampShipping')?.value) || 0),
+                        linkNatura: (document.getElementById('impNewCampLinkNatura')?.value || '').trim(),
+                        linkAvon: (document.getElementById('impNewCampLinkAvon')?.value || '').trim(),
+                        linkCasa: (document.getElementById('impNewCampLinkCasa')?.value || '').trim(),
+                        invoicePaid: 0
+                    };
 
-            if (!selectedCampaign) {
-                showToastMessage('Elegí o creá una campaña para importar el pedido.', 'warning');
-                return;
-            }
-
-            const campaignOrderItems = [];
-            const clientGroupsMap = {};
-
-            rows.forEach(row => {
-                const dest = row.destination || 'stock';
-                const isGiftDest = dest === 'gift';
-                const isSampleDest = dest === 'sample';
-                const isKitDest = dest === 'kit';
-                const qty = Math.max(1, parseInt(row.qty, 10) || 1);
-                const costTot = isGiftDest ? 0 : (Math.round((Number(row.totalCost) || 0) * 100) / 100);
-                const costUd = isGiftDest ? 0 : (qty > 0 ? Math.round((costTot / qty) * 100) / 100 : 0);
-                const { unitSalePrice, wholesaleDiscPct } = (isGiftDest || isSampleDest || isKitDest)
-                    ? { unitSalePrice: 0, wholesaleDiscPct: isGiftDest ? 100 : 0 }
-                    : computeSalePriceFromWholesaleCost(costUd, row.brand);
-
-                const linePts = (dest === 'stock') ? 0 : (Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty));
-
-                if (dest === 'client') {
-                    const cName = String(row.clientName || '').trim();
-                    const matched = findExistingClientByName(cName);
-                    const cPhone = matched ? (matched.phone || '') : String(row.clientPhone || '').trim();
-                    const cKey = cName.toLowerCase();
-                    const lineClientPrice = Math.round(unitSalePrice * qty * 100) / 100;
-                    const lineProfit = Math.round((lineClientPrice - costTot) * 100) / 100;
-
-                    if (!clientGroupsMap[cKey]) {
-                        clientGroupsMap[cKey] = {
-                            clientName: cName,
-                            clientPhone: cPhone,
-                            items: []
-                        };
-                    } else if (cPhone && !clientGroupsMap[cKey].clientPhone) {
-                        clientGroupsMap[cKey].clientPhone = cPhone;
+                    if (db) {
+                        const cRef = await db.collection('campaigns').add(newCampDoc);
+                        if (!campaigns.some(c => c.id === cRef.id)) {
+                            campaigns.unshift({ id: cRef.id, ...newCampDoc });
+                        }
+                    } else {
+                        campaigns.unshift({ id: 'local-camp-' + Date.now(), ...newCampDoc });
                     }
-
-                    clientGroupsMap[cKey].items.push({
-                        isOwnStock: false,
-                        isPersonalUse: false,
-                        isGift: false,
-                        isKitHeaderOnly: false,
-                        isCampaignSample: false,
-                        isReadyForImmediateDelivery: true,
-                        brand: row.brand || defaultBrand,
-                        code: String(row.code || '').trim(),
-                        page: '',
-                        name: String(row.name || '').trim(),
-                        qty,
-                        points: Number(row.unitPoints) || 0,
-                        totalPoints: Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty),
-                        price: unitSalePrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: wholesaleDiscPct,
-                        finalClientPrice: lineClientPrice,
-                        profit: lineProfit,
-                        cost: costTot
-                    });
-                } else if (isKitDest) {
-                    const kitSku = String(row.code || '').trim();
-                    const kitGroupId = `kit_${kitSku}_${Date.now()}_${campaignOrderItems.length}`;
-                    campaignOrderItems.push({
-                        isOwnStock: false,
-                        isPersonalUse: false,
-                        isGift: false,
-                        isKitHeaderOnly: true,
-                        isCampaignSample: false,
-                        kitGroupId,
-                        kitComponentsTracker: [],
-                        brand: row.brand || defaultBrand,
-                        code: kitSku,
-                        page: '',
-                        name: `${String(row.name || 'Kit').trim()} (Kit a desarmar)`,
-                        qty,
-                        points: Number(row.unitPoints) || 0,
-                        totalPoints: linePts,
-                        price: unitSalePrice,
-                        unitCost: costUd,
-                        discountPct: wholesaleDiscPct,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct,
-                        finalClientPrice: 0,
-                        cost: costTot,
-                        profit: 0
-                    });
-                } else {
-                    campaignOrderItems.push({
-                        isOwnStock: dest === 'stock',
-                        isPersonalUse: dest === 'personal',
-                        isGift: isGiftDest,
-                        isKitHeaderOnly: false,
-                        isCampaignSample: isSampleDest,
-                        isReadyForImmediateDelivery: true,
-                        brand: row.brand || defaultBrand,
-                        code: String(row.code || '').trim(),
-                        page: '',
-                        name: String(row.name || '').trim(),
-                        qty,
-                        points: Number(row.unitPoints) || 0,
-                        totalPoints: linePts,
-                        price: unitSalePrice,
-                        clientDiscountPct: 0,
-                        wholesaleDiscountPct: isGiftDest ? 100 : wholesaleDiscPct,
-                        finalClientPrice: 0,
-                        profit: 0,
-                        cost: costTot
-                    });
+                    selectedCampaign = newName;
+                    updateCampaignSelects();
                 }
-            });
 
-            [...campaignOrderItems, ...Object.values(clientGroupsMap).flatMap(g => g.items)]
-                .forEach(it => rememberProductEntry(it));
-            Object.values(clientGroupsMap).forEach(g => {
-                rememberClientEntry(g.clientName, g.clientPhone);
-            });
-            rebuildAutocompleteLists();
-
-            if (campaignOrderItems.length > 0) {
-                const cTotals = recalculateOrderTotals(campaignOrderItems);
-                const hasPersonal = campaignOrderItems.some(i => i.isPersonalUse);
-                const hasStockOrSampleOrGift = campaignOrderItems.some(i => i.isOwnStock || i.isCampaignSample || i.isGift || i.isKitHeaderOnly);
-                const campOrderDoc = {
-                    campaign: selectedCampaign,
-                    clientName: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
-                    clientPhone: '',
-                    items: campaignOrderItems,
-                    isPureOwnStock: Boolean(cTotals.isAllStock),
-                    isPurePersonalUse: Boolean(cTotals.isAllPersonalUse),
-                    total: 0,
-                    totalProfit: 0,
-                    totalCost: cTotals.totalCost,
-                    totalPoints: cTotals.totalPoints,
-                    paidAmount: 0,
-                    paymentStatus: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
-                    lastPaymentMethod: '-'
-                };
-
-                if (db) {
-                    await db.collection('orders').add({
-                        ...campOrderDoc,
-                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                    });
-                } else {
-                    orders.unshift(normalizeOrderData({ id: 'local-imp-camp-' + Date.now(), ...campOrderDoc }));
+                if (!selectedCampaign) {
+                    showImportModalFeedback('Elegí o creá una campaña para importar el pedido.', 'warning');
+                    return;
                 }
-            }
 
-            for (const grp of Object.values(clientGroupsMap)) {
-                const gTotals = recalculateOrderTotals(grp.items);
-                const clientOrderDoc = {
-                    campaign: selectedCampaign,
-                    clientName: grp.clientName,
-                    clientPhone: grp.clientPhone || '',
-                    items: grp.items,
-                    isPureOwnStock: false,
-                    isPurePersonalUse: false,
-                    total: gTotals.total,
-                    totalProfit: gTotals.totalProfit,
-                    totalCost: gTotals.totalCost,
-                    totalPoints: gTotals.totalPoints,
-                    paidAmount: 0,
-                    paymentStatus: 'Pendiente',
-                    lastPaymentMethod: '-',
-                    paymentHistory: []
-                };
+                const campaignOrderItems = [];
+                const clientGroupsMap = {};
 
-                if (db) {
-                    await db.collection('orders').add({
-                        ...clientOrderDoc,
-                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                    });
-                } else {
-                    orders.unshift(normalizeOrderData({ id: 'local-imp-cli-' + Date.now() + Math.random(), ...clientOrderDoc }));
+                rows.forEach((row, rIdx) => {
+                    const dest = row.destination || 'stock';
+                    const isGiftDest = dest === 'gift';
+                    const isSampleDest = dest === 'sample';
+                    const isKitDest = dest === 'kit';
+                    const qty = Math.max(1, parseInt(row.qty, 10) || 1);
+                    const costTot = isGiftDest ? 0 : (Math.round((Number(row.totalCost) || 0) * 100) / 100);
+                    const costUd = isGiftDest ? 0 : (qty > 0 ? Math.round((costTot / qty) * 100) / 100 : 0);
+                    const { unitSalePrice, wholesaleDiscPct } = (isGiftDest || isSampleDest || isKitDest)
+                        ? { unitSalePrice: 0, wholesaleDiscPct: isGiftDest ? 100 : 0 }
+                        : computeSalePriceFromWholesaleCost(costUd, row.brand);
+
+                    const linePts = (dest === 'stock') ? 0 : (Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty));
+
+                    if (dest === 'client') {
+                        const cName = String(row.clientName || '').trim();
+                        const matched = findExistingClientByName(cName);
+                        const cPhone = matched ? (matched.phone || '') : String(row.clientPhone || '').trim();
+                        const cKey = cName.toLowerCase();
+                        const lineClientPrice = Math.round(unitSalePrice * qty * 100) / 100;
+                        const lineProfit = Math.round((lineClientPrice - costTot) * 100) / 100;
+
+                        if (!clientGroupsMap[cKey]) {
+                            clientGroupsMap[cKey] = {
+                                clientName: cName,
+                                clientPhone: cPhone,
+                                items: []
+                            };
+                        } else if (cPhone && !clientGroupsMap[cKey].clientPhone) {
+                            clientGroupsMap[cKey].clientPhone = cPhone;
+                        }
+
+                        clientGroupsMap[cKey].items.push({
+                            isOwnStock: false,
+                            isPersonalUse: false,
+                            isGift: false,
+                            isKitHeaderOnly: false,
+                            isCampaignSample: false,
+                            isReadyForImmediateDelivery: true,
+                            brand: row.brand || defaultBrand,
+                            code: String(row.code || '').trim(),
+                            page: '',
+                            name: String(row.name || '').trim(),
+                            qty,
+                            points: Number(row.unitPoints) || 0,
+                            totalPoints: Number(row.totalPoints) || ((Number(row.unitPoints) || 0) * qty),
+                            price: unitSalePrice,
+                            clientDiscountPct: 0,
+                            wholesaleDiscountPct: wholesaleDiscPct,
+                            finalClientPrice: lineClientPrice,
+                            profit: lineProfit,
+                            cost: costTot
+                        });
+                    } else if (isKitDest) {
+                        const kitSku = String(row.code || '').trim();
+                        const kitGroupId = `kit_${kitSku}_${Date.now()}_${rIdx}`;
+                        campaignOrderItems.push({
+                            isOwnStock: false,
+                            isPersonalUse: false,
+                            isGift: false,
+                            isKitHeaderOnly: true,
+                            isCampaignSample: false,
+                            kitGroupId,
+                            kitComponentsTracker: [],
+                            brand: row.brand || defaultBrand,
+                            code: kitSku,
+                            page: '',
+                            name: `${String(row.name || 'Kit').trim()} (Kit a desarmar)`,
+                            qty,
+                            points: Number(row.unitPoints) || 0,
+                            totalPoints: linePts,
+                            price: unitSalePrice,
+                            unitCost: costUd,
+                            discountPct: wholesaleDiscPct,
+                            clientDiscountPct: 0,
+                            wholesaleDiscountPct,
+                            finalClientPrice: 0,
+                            cost: costTot,
+                            profit: 0
+                        });
+                    } else {
+                        campaignOrderItems.push({
+                            isOwnStock: dest === 'stock',
+                            isPersonalUse: dest === 'personal',
+                            isGift: isGiftDest,
+                            isKitHeaderOnly: false,
+                            isCampaignSample: isSampleDest,
+                            isReadyForImmediateDelivery: true,
+                            brand: row.brand || defaultBrand,
+                            code: String(row.code || '').trim(),
+                            page: '',
+                            name: String(row.name || '').trim(),
+                            qty,
+                            points: Number(row.unitPoints) || 0,
+                            totalPoints: linePts,
+                            price: unitSalePrice,
+                            clientDiscountPct: 0,
+                            wholesaleDiscountPct: isGiftDest ? 100 : wholesaleDiscPct,
+                            finalClientPrice: 0,
+                            profit: 0,
+                            cost: costTot
+                        });
+                    }
+                });
+
+                [...campaignOrderItems, ...Object.values(clientGroupsMap).flatMap(g => g.items)]
+                    .forEach(it => rememberProductEntry(it));
+                Object.values(clientGroupsMap).forEach(g => {
+                    rememberClientEntry(g.clientName, g.clientPhone);
+                });
+                rebuildAutocompleteLists();
+
+                const nowMs = Date.now();
+                let createdCount = 0;
+
+                if (campaignOrderItems.length > 0) {
+                    const cTotals = recalculateOrderTotals(campaignOrderItems);
+                    const hasPersonal = campaignOrderItems.some(i => i.isPersonalUse);
+                    const hasStockOrSampleOrGift = campaignOrderItems.some(i => i.isOwnStock || i.isCampaignSample || i.isGift || i.isKitHeaderOnly);
+                    const campOrderDoc = {
+                        campaign: selectedCampaign,
+                        clientName: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                        clientPhone: '',
+                        items: campaignOrderItems,
+                        isPureOwnStock: Boolean(cTotals.isAllStock),
+                        isPurePersonalUse: Boolean(cTotals.isAllPersonalUse),
+                        total: 0,
+                        totalProfit: 0,
+                        totalCost: cTotals.totalCost,
+                        totalPoints: cTotals.totalPoints,
+                        paidAmount: 0,
+                        paymentStatus: (!hasStockOrSampleOrGift && hasPersonal) ? 'Consumo Personal' : 'Stock Propio',
+                        lastPaymentMethod: '-',
+                        timestamp: nowMs
+                    };
+
+                    if (db) {
+                        const docRef = await db.collection('orders').add({
+                            ...campOrderDoc,
+                            timestamp: nowMs
+                        });
+                        const normCampOrder = normalizeOrderData({ id: docRef.id, ...campOrderDoc });
+                        if (!orders.some(o => o.id === normCampOrder.id)) {
+                            orders.unshift(normCampOrder);
+                        }
+                    } else {
+                        orders.unshift(normalizeOrderData({ id: 'local-imp-camp-' + nowMs, ...campOrderDoc }));
+                    }
+                    createdCount += 1;
                 }
-            }
 
-            if (!db) {
+                for (const grp of Object.values(clientGroupsMap)) {
+                    const gTotals = recalculateOrderTotals(grp.items);
+                    const clientOrderDoc = {
+                        campaign: selectedCampaign,
+                        clientName: grp.clientName,
+                        clientPhone: grp.clientPhone || '',
+                        items: grp.items,
+                        isPureOwnStock: false,
+                        isPurePersonalUse: false,
+                        total: gTotals.total,
+                        totalProfit: gTotals.totalProfit,
+                        totalCost: gTotals.totalCost,
+                        totalPoints: gTotals.totalPoints,
+                        paidAmount: 0,
+                        paymentStatus: 'Pendiente',
+                        lastPaymentMethod: '-',
+                        paymentHistory: [],
+                        timestamp: nowMs
+                    };
+
+                    if (db) {
+                        const docRef = await db.collection('orders').add({
+                            ...clientOrderDoc,
+                            timestamp: nowMs
+                        });
+                        const normCliOrder = normalizeOrderData({ id: docRef.id, ...clientOrderDoc });
+                        if (!orders.some(o => o.id === normCliOrder.id)) {
+                            orders.unshift(normCliOrder);
+                        }
+                    } else {
+                        orders.unshift(normalizeOrderData({ id: 'local-imp-cli-' + nowMs + '_' + createdCount, ...clientOrderDoc }));
+                    }
+                    createdCount += 1;
+                }
+
                 refreshAllViews();
-            }
 
-            bootstrap.Modal.getInstance(document.getElementById('importCampaignOrderModal')).hide();
-            clearImportedOrderRaw();
+                const modalEl = document.getElementById('importCampaignOrderModal');
+                const bsModal = modalEl ? (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)) : null;
+                if (bsModal) bsModal.hide();
+                clearImportedOrderRaw();
+                showToastMessage(`¡Pedido de campaña importado en ${selectedCampaign} (${rows.length} ítems en ${createdCount} registro(s))!`);
+            } catch (err) {
+                console.error('Error al importar pedido de campaña:', err);
+                showImportModalFeedback(`No se pudo importar el pedido: ${err?.code || err?.message || err}`, 'danger');
+            }
+        }
+
+        portedOrderRaw();
             showToastMessage(`¡Pedido de campaña importado en ${selectedCampaign}!`);
         }
 
