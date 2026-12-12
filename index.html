@@ -1,4 +1,6 @@
 
+Icono de HTML
+index-v39
 <!doctype html>
 <html lang="es">
  <head>
@@ -4658,8 +4660,41 @@ function showToastMessage(msg, type = 'success') {
             }
         }
 
+        async function renameCampaignInOrders(oldName, newName) {
+            const prevClean = String(oldName || '').trim();
+            const nextClean = String(newName || '').trim();
+            if (!prevClean || !nextClean || prevClean === nextClean) return 0;
+
+            const matchingOrders = orders.filter(o => String(o?.campaign || '').trim() === prevClean);
+            if (!matchingOrders.length) return 0;
+
+            for (const ord of matchingOrders) {
+                const updatedOrd = normalizeOrderData({ ...ord, campaign: nextClean });
+                const oIdx = orders.findIndex(x => x.id === ord.id);
+                if (oIdx >= 0) orders[oIdx] = updatedOrd;
+                if (db && ord.id && !String(ord.id).startsWith('local-')) {
+                    await db.collection('orders').doc(String(ord.id)).update({ campaign: nextClean });
+                }
+            }
+
+            // Si había un selector de campaña en Carga de Pedido o Cobranzas apuntando al nombre viejo, actualizarlo
+            const orderCampSel = document.getElementById('orderCampaignSelect');
+            if (orderCampSel && orderCampSel.value === prevClean) {
+                orderCampSel.value = nextClean;
+            }
+            const filterCampSel = document.getElementById('filterCampaignSelect');
+            if (filterCampSel && filterCampSel.value === prevClean) {
+                filterCampSel.value = nextClean;
+            }
+
+            return matchingOrders.length;
+        }
+
         async function saveCampaign() {
             const id = document.getElementById('campId').value;
+            const existingCamp = id ? campaigns.find(c => c.id === id) : null;
+            const previousName = existingCamp ? String(existingCamp.name || '').trim() : '';
+
             const data = {
                 name: document.getElementById('campName').value.trim(),
                 status: document.getElementById('campStatus').value,
@@ -4681,17 +4716,28 @@ function showToastMessage(msg, type = 'success') {
                 } else {
                     campaigns.unshift({ id: 'local-' + Date.now(), ...data, invoicePaid: 0 });
                 }
-                renderCampaigns();
+                const migratedCount = id ? await renameCampaignInOrders(previousName, data.name) : 0;
                 updateCampaignSelects();
-                renderModule5Dashboard();
+                refreshAllViews();
                 bootstrap.Modal.getInstance(document.getElementById('campaignModal')).hide();
                 resetCampaignForm();
-                showToastMessage('¡Campaña guardada localmente!');
+                showToastMessage(
+                    migratedCount > 0
+                        ? `¡Campaña actualizada! Se migraron ${migratedCount} pedido(s) a "${data.name}".`
+                        : '¡Campaña guardada localmente!'
+                );
                 return;
             }
             if (id) {
                 await db.collection('campaigns').doc(id).update(data);
-                showToastMessage('¡Campaña actualizada!');
+                const migratedCount = await renameCampaignInOrders(previousName, data.name);
+                updateCampaignSelects();
+                refreshAllViews();
+                showToastMessage(
+                    migratedCount > 0
+                        ? `¡Campaña actualizada! Se migraron ${migratedCount} pedido(s) a "${data.name}".`
+                        : '¡Campaña actualizada!'
+                );
             } else {
                 data.invoicePaid = 0;
                 await db.collection('campaigns').add(data);
