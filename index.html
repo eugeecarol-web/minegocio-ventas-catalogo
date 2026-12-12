@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
  <head>
@@ -2091,6 +2092,21 @@
             }[ch]));
         }
 
+        function getEstimatedItemProfit(item, resolvedCost = null) {
+            if (!item || item.isPersonalUse || item.isKitHeaderOnly) return 0;
+            const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+            const isGift = Boolean(item.isGift ?? item.isCompanyGift);
+            const cost = isGift ? 0 : (resolvedCost !== null ? Number(resolvedCost) : (Number(item.cost) || 0));
+            if (item.isOwnStock) {
+                const baseSale = Number(item.price) || 0;
+                const disc = Number(item.clientDiscountPct) || 0;
+                const estSaleTotal = baseSale * (1 - (disc / 100)) * qty;
+                return Number((estSaleTotal - cost).toFixed(2));
+            }
+            const clientTotal = Number(item.finalClientPrice ?? ((Number(item.price) || 0) * (1 - ((Number(item.clientDiscountPct) || 0) / 100)) * qty)) || 0;
+            return Number((clientTotal - cost).toFixed(2));
+        }
+
         function recalculateOrderTotals(itemsList = []) {
             const safeItems = Array.isArray(itemsList) ? itemsList : [];
             const isAllStock = safeItems.length > 0 && safeItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
@@ -2099,9 +2115,9 @@
                 isAllStock,
                 isAllPersonalUse,
                 total: safeItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
-                totalProfit: safeItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
+                totalProfit: safeItems.reduce((a, i) => a + getEstimatedItemProfit(i), 0),
                 totalCost: safeItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
-                totalPoints: safeItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
+                totalPoints: safeItems.reduce((a, i) => a + (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0), 0)
             };
         }
 
@@ -2452,7 +2468,8 @@ function showToastMessage(msg, type = 'success') {
                     clientInput.value = 'Consumo Personal';
                 }
             } else if (source === 'gift' && giftEl.checked) {
-                if (!stockEl.checked && !personalEl.checked && !clientInput.value.trim()) {
+                const cLower = clientInput.value.trim().toLowerCase();
+                if (!stockEl.checked && !personalEl.checked && (!cLower || cLower === 'stock propio')) {
                     stockEl.checked = true;
                     clientInput.value = 'Stock Propio';
                 }
@@ -2472,9 +2489,13 @@ function showToastMessage(msg, type = 'success') {
                 /^KIT-/i.test(code)
             );
 
-            const isOwnStock = document.getElementById('itemIsOwnStock').checked;
-            const isPersonalUse = !isOwnStock && document.getElementById('itemIsPersonalUse').checked;
             const isGift = document.getElementById('itemIsGift').checked;
+            const clientLower = String(document.getElementById('clientName')?.value || '').trim().toLowerCase();
+            const isPersonalUse = document.getElementById('itemIsPersonalUse').checked;
+            const isOwnStock = !isPersonalUse && (
+                document.getElementById('itemIsOwnStock').checked ||
+                (isGift && (!clientLower || clientLower === 'stock propio'))
+            );
             const isNonBillable = isOwnStock || isPersonalUse;
             const brand = document.getElementById('itemBrand').value;
             const qty = Math.max(1, parseInt(document.getElementById('itemQty').value, 10) || 1);
@@ -2498,9 +2519,10 @@ function showToastMessage(msg, type = 'success') {
             const wholesaleCost = isGift
                 ? 0
                 : (isKitComponent ? Number((savedKitUnitCost * qty).toFixed(2)) : (price * (1 - (wholesaleDiscountPct / 100)) * qty));
-            const finalClientPrice = isNonBillable ? 0 : (price * (1 - (clientDiscountPct / 100)) * qty);
-            const profit = isNonBillable ? 0 : Number((finalClientPrice - wholesaleCost).toFixed(2));
-            const totalPts = isOwnStock ? 0 : (unitPts * qty);
+            const estimatedSaleTotal = price * (1 - (clientDiscountPct / 100)) * qty;
+            const finalClientPrice = isNonBillable ? 0 : estimatedSaleTotal;
+            const profit = isPersonalUse ? 0 : Number((estimatedSaleTotal - wholesaleCost).toFixed(2));
+            const totalPts = unitPts * qty;
 
             document.getElementById('previewWholesaleDiscount').textContent = isGift
                 ? '100% (Premio)'
@@ -2508,12 +2530,14 @@ function showToastMessage(msg, type = 'success') {
                     ? 'Sin % (Costo prop. del kit)'
                     : `${wholesaleDiscountPct}%`);
             document.getElementById('previewItemPoints').textContent = `${totalPts} pts`;
-            document.getElementById('previewProfit').textContent = isOwnStock
-                ? (isGift ? '$0.00 (100% ganancia al vender)' : '$0.00 (Al venderse)')
-                : (isPersonalUse ? '$0.00 (Consumo Personal)' : `$${profit.toFixed(2)}`);
+            document.getElementById('previewProfit').textContent = isPersonalUse
+                ? '$0.00 (Consumo Personal)'
+                : (isOwnStock
+                    ? `+$${profit.toFixed(2)} (${isGift ? 'Premio 100% al vender' : 'Est. al vender'})`
+                    : `$${profit.toFixed(2)}`);
             document.getElementById('previewCost').textContent = `$${wholesaleCost.toFixed(2)}`;
             document.getElementById('previewFinalClientPrice').textContent = isOwnStock
-                ? (isGift ? '$0.00 (Premio a Stock)' : '$0.00 (Stock Propio)')
+                ? (isGift ? '$0.00 (🏆 Premio a Stock)' : '$0.00 (Stock Propio)')
                 : (isPersonalUse ? '$0.00 (Consumo Personal)' : `$${finalClientPrice.toFixed(2)}`);
         }
 
@@ -2960,9 +2984,7 @@ function showToastMessage(msg, type = 'success') {
                     ? { netProfit: 0 }
                     : computeSaleProfitAndMargin(itemFinal, isGift ? 0 : itemCost);
 
-                const itemPts = isKitHeaderOnly
-                    ? (Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0)
-                    : (isOwnStock ? 0 : (Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0));
+                const itemPts = Number(item?.totalPoints ?? ((Number(item?.points) || 0) * qty)) || 0;
 
                 acc.total += itemFinal;
                 acc.cost += itemCost;
@@ -5346,7 +5368,7 @@ function showToastMessage(msg, type = 'success') {
                 total: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0),
                 totalProfit: finalKitOrderItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0),
                 totalCost: finalKitOrderItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0),
-                totalPoints: finalKitOrderItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
+                totalPoints: finalKitOrderItems.reduce((a, i) => a + ((Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0)
             };
 
             if (db) {
@@ -5533,7 +5555,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const updatedTotal = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
                 const updatedProfit = remainingItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
                 const updatedCost = remainingItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-                const updatedPoints = remainingItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+                const updatedPoints = remainingItems.reduce((a, i) => a + ((Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
                 const isAllStock = remainingItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
                 const isAllPersonalUse = remainingItems.every(i => i.isPersonalUse);
 
@@ -5615,7 +5637,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const total = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
                 const profit = mergedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
                 const cost = mergedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-                const points = mergedItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+                const points = mergedItems.reduce((a, i) => a + ((Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
                 const payload = { items: mergedItems, isPureOwnStock: true, total, totalProfit: profit, totalCost: cost, totalPoints: points };
                 if (db) await db.collection('orders').doc(existingKitOrder.id).update(payload);
                 else {
@@ -5755,9 +5777,17 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const editingIndex = parseInt(document.getElementById('editingItemIndex').value, 10);
             const existingItem = (!isNaN(editingIndex) && editingIndex >= 0) ? currentOrderItems[editingIndex] : null;
             const isKitHeaderOnly = Boolean(existingItem?.isKitHeaderOnly);
-            const isOwnStock = !isKitHeaderOnly && document.getElementById('itemIsOwnStock').checked;
-            const isPersonalUse = !isKitHeaderOnly && !isOwnStock && document.getElementById('itemIsPersonalUse').checked;
-            const isGift = !isOwnStock && !isPersonalUse && document.getElementById('itemIsGift').checked;
+            const isGift = document.getElementById('itemIsGift').checked;
+            const clientInput = document.getElementById('clientName');
+            const clientLower = String(clientInput?.value || '').trim().toLowerCase();
+            const isPersonalUse = !isKitHeaderOnly && document.getElementById('itemIsPersonalUse').checked;
+            const isOwnStock = !isKitHeaderOnly && !isPersonalUse && (
+                document.getElementById('itemIsOwnStock').checked ||
+                (isGift && (!clientLower || clientLower === 'stock propio'))
+            );
+            if (isOwnStock && clientInput && !clientInput.value.trim()) {
+                clientInput.value = 'Stock Propio';
+            }
             const isNonBillable = isOwnStock || isPersonalUse || isKitHeaderOnly;
             const brand = document.getElementById('itemBrand').value;
             const code = document.getElementById('itemCode').value.trim();
@@ -5795,9 +5825,10 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 : ((isKitHeaderOnly || isKitComponent)
                     ? (isKitHeaderOnly ? ((Number(existingItem?.cost) || 0) / Math.max(1, Number(existingItem?.qty) || 1)) : savedKitUnitCost)
                     : price * (1 - (wholesaleDiscountPct / 100)));
-            const finalClientPriceUnit = isNonBillable ? 0 : (price * (1 - (clientDiscountPct / 100)));
-            const unitProfit = isNonBillable ? 0 : (finalClientPriceUnit - wholesaleCostUnit);
-            const linePoints = isOwnStock ? 0 : (unitPts * qty);
+            const estimatedSaleUnit = price * (1 - (clientDiscountPct / 100));
+            const finalClientPriceUnit = isNonBillable ? 0 : estimatedSaleUnit;
+            const unitProfit = (isPersonalUse || isKitHeaderOnly) ? 0 : (estimatedSaleUnit - wholesaleCostUnit);
+            const linePoints = unitPts * qty;
 
             const newItem = {
                 ...(existingItem || {}),
@@ -5818,7 +5849,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 clientDiscountPct,
                 wholesaleDiscountPct,
                 finalClientPrice: finalClientPriceUnit * qty,
-                profit: unitProfit * qty,
+                profit: Number((unitProfit * qty).toFixed(2)),
                 cost: Number((wholesaleCostUnit * qty).toFixed(2))
             };
 
@@ -5862,8 +5893,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                     : (isKitIt
                         ? resolveKitItemProratedCost(item)
                         : (Number(item.cost) || 0));
-                const itemProfit = isNonBillable ? 0 : Number((subtotal - itemCost).toFixed(2));
-                const itemPts = item.isOwnStock ? 0 : (Number(item.totalPoints ?? ((Number(item.points) || 0) * (Number(item.qty) || 1))) || 0);
+                const itemProfit = getEstimatedItemProfit(item, itemCost);
+                const itemPts = Number(item.totalPoints ?? ((Number(item.points) || 0) * (Number(item.qty) || 1))) || 0;
                 totalCatalog += subtotal;
                 totalProfit += itemProfit;
                 totalCost += itemCost;
@@ -5872,9 +5903,9 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 const badgeClass = item.brand === 'Natura' ? 'badge-natura' : (item.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                 const specialBadges = [];
                 if (item.isKitHeaderOnly) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🎁 Kit (Puntos)</span>`);
+                if (item.isGift && !item.isKitHeaderOnly && !item.fromOwnStock && !item.fromKitSale) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🏆 Premio</span>`);
                 if (item.isOwnStock) specialBadges.push(`<span class="badge bg-info text-dark ms-1">📦 Stock</span>`);
                 if (item.isPersonalUse) specialBadges.push(`<span class="badge bg-success ms-1">🙋‍♀️ Consumo</span>`);
-                if (item.isGift && !item.isKitHeaderOnly && !item.fromOwnStock && !item.fromKitSale) specialBadges.push(`<span class="badge bg-warning text-dark ms-1">🏆 Premio</span>`);
 
                 tbody.innerHTML += `
                     <tr>
@@ -6120,10 +6151,10 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             currentOrderItems.forEach(it => rememberProductEntry(it));
             rebuildAutocompleteLists();
 
-            const total = currentOrderItems.reduce((acc, item) => acc + ((item.isOwnStock || item.isPersonalUse) ? 0 : (Number(item.finalClientPrice) || 0)), 0);
-            const totalProfit = currentOrderItems.reduce((acc, item) => acc + ((item.isOwnStock || item.isPersonalUse) ? 0 : (Number(item.profit) || 0)), 0);
+            const total = currentOrderItems.reduce((acc, item) => acc + ((item.isOwnStock || item.isPersonalUse || item.isKitHeaderOnly) ? 0 : (Number(item.finalClientPrice) || 0)), 0);
+            const totalProfit = currentOrderItems.reduce((acc, item) => acc + getEstimatedItemProfit(item), 0);
             const totalCost = currentOrderItems.reduce((acc, item) => acc + ((item.isGift || item.fromKitCode || /^KIT-/i.test(String(item.code || '').trim())) ? 0 : (Number(item.cost) || 0)), 0);
-            const totalPoints = currentOrderItems.reduce((acc, item) => acc + (item.isOwnStock ? 0 : (Number(item.totalPoints ?? ((Number(item.points) || 0) * (Number(item.qty) || 1))) || 0)), 0);
+            const totalPoints = currentOrderItems.reduce((acc, item) => acc + (Number(item.totalPoints ?? ((Number(item.points) || 0) * (Number(item.qty) || 1))) || 0), 0);
 
             const orderData = {
                 campaign,
@@ -6139,7 +6170,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         ...it,
                         cost: proratedCost,
                         unitCost: Number((proratedCost / q).toFixed(2)),
-                        profit: (it.isOwnStock || it.isPersonalUse) ? 0 : Number((finalP - proratedCost).toFixed(2))
+                        profit: getEstimatedItemProfit(it, proratedCost)
                     };
                 }),
                 isPureOwnStock: isAllStock,
@@ -6263,7 +6294,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
             const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
             const updatedCost = updatedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-            const updatedPoints = updatedItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+            const updatedPoints = updatedItems.reduce((a, i) => a + ((Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
 
             await db.collection('orders').doc(orderId).update({
                 items: updatedItems,
@@ -6283,8 +6314,12 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             document.getElementById('orderCampaignSelect').value = o.campaign;
             document.getElementById('clientName').value = o.clientName;
             document.getElementById('clientPhone').value = o.clientPhone || '';
+            const orderIsStockPropio = Boolean(o.isPureOwnStock) || String(o.clientName || '').trim().toLowerCase() === 'stock propio';
             currentOrderItems = Array.isArray(o.items) ? o.items.map(it => {
                 const isKitIt = Boolean(it?.fromKitCode || it?.fromKitSale || /^KIT-/i.test(String(it?.code || '').trim()));
+                if (it?.isGift && orderIsStockPropio && !it?.isPersonalUse && !it?.isKitHeaderOnly) {
+                    return { ...it, isOwnStock: true };
+                }
                 if (!isKitIt || it?.isGift || it?.isOwnStock || it?.isPersonalUse || it?.isKitHeaderOnly) return { ...it };
                 const resolvedCost = resolveKitItemProratedCost(it, o);
                 const q = Math.max(1, parseInt(it?.qty, 10) || 1);
@@ -7302,7 +7337,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
             const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
             const updatedCost = updatedItems.reduce((a, i) => a + ((i.isGift || i.fromKitCode || /^KIT-/i.test(String(i.code || '').trim())) ? 0 : (Number(i.cost) || 0)), 0);
-            const updatedPoints = updatedItems.reduce((a, i) => a + (i.isOwnStock ? 0 : (Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
+            const updatedPoints = updatedItems.reduce((a, i) => a + ((Number(i.totalPoints ?? ((Number(i.points) || 0) * (Number(i.qty) || 1))) || 0)), 0);
 
             const updatePayload = {
                 items: updatedItems,
