@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catálogos, Tienda y Stock Disponible — Euge Carol</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --natura: #D45D35;
+      --avon: #9E3724;
+      --casa: #7D4E38;
+      --ocre: #C99846;
+      --bg-light: #F7F1EB;
+      --bg-cream: #FCF9F5;
+      --ink-dark: #2A1F1B;
+      --ink-muted: #6F5E57;
+      --border-warm: rgba(158, 55, 36, 0.16);
+      --border-gold: rgba(201, 152, 70, 0.35);
+    }
+    body {
+      background: radial-gradient(circle at 0% 0%, #FBF6F0 0%, var(--bg-light) 58%, #F2E8DF 100%);
+      color: var(--ink-dark);
+      font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      padding: 24px 14px 48px;
+    }
+    h1, h2 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+    .hub-shell {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    .hub-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid var(--border-gold);
+      border-radius: 24px;
+      padding: 24px 20px;
+      box-shadow: 0 14px 34px rgba(42, 31, 27, 0.08);
+      position: relative;
+      overflow: hidden;
+    }
+    .hub-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--natura), var(--ocre), var(--avon));
+    }
+    .link-btn-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      border-radius: 15px;
+      text-decoration: none;
+      font-weight: 700;
+      border: 1px solid var(--border-warm);
+      background: var(--bg-cream);
+      color: var(--ink-dark);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .link-btn-item:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px rgba(42, 31, 27, 0.08);
+      border-color: var(--ocre);
+      color: var(--ink-dark);
+    }
+    .link-btn-wa {
+      background: linear-gradient(135deg, #2E7D5B, #226146);
+      color: #FFFFFF;
+      border-color: #226146;
+    }
+    .link-btn-wa:hover {
+      color: #FFFFFF;
+      border-color: #1B4E38;
+    }
+    .stock-item-card {
+      border: 1px solid var(--border-warm);
+      border-radius: 16px;
+      padding: 13px 14px;
+      background: #FFFDFB;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-chip {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      color: #FFFFFF;
+      background: var(--natura);
+    }
+    .brand-chip.avon { background: var(--avon); }
+    .brand-chip.casa { background: var(--casa); }
+  </style>
+</head>
+<body>
+  <main class="hub-shell">
+    <div class="hub-card">
+      <div class="text-center mb-4">
+        <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill border mb-2" style="background:#FCF6F0; border-color:var(--border-gold)!important; font-size:0.8rem; font-weight:700;">
+          <span>Natura</span> • <span>Avon</span> • <span>Casa &amp; Estilo</span>
+        </div>
+        <h1 class="fw-bold mb-1" style="font-size:2.1rem; line-height:1.08;">Euge Carol</h1>
+        <div id="campaignSubtitle" class="small fw-semibold text-secondary">Catálogos, tienda y stock disponible</div>
+      </div>
+
+      <section aria-label="Enlaces principales" class="vstack gap-2 mb-4" id="mainLinksList"></section>
+
+      <section aria-label="Stock disponible para vender">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h2 class="h4 fw-bold mb-0"><i class="bi bi-bag-heart me-1 text-danger"></i> Stock disponible para vender</h2>
+          <span id="stockCountPill" class="badge bg-success rounded-pill">0 uds.</span>
+        </div>
+        <div id="availableStockList" class="vstack gap-2"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const DEFAULT_SHOP_URL = 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol';
+    const DEFAULT_WA_DIGITS = '5493815193109';
+    const DEFAULT_WA_DISPLAY = '381-519-3109';
+
+    function isSafeHttpUrl(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return false;
+      try {
+        const u = new URL(s);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function decodeStockParam(b64u) {
+      if (!b64u) return [];
+      try {
+        let norm = String(b64u).replace(/-/g, '+').replace(/_/g, '/');
+        while (norm.length % 4) norm += '=';
+        const binStr = atob(norm);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const jsonStr = new TextDecoder().decode(bytes);
+        const parsed = JSON.parse(jsonStr);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function createLinkRow({ href, iconClass, title, badgeText, isWhatsApp = false }) {
+      const a = document.createElement('a');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.className = isWhatsApp ? 'link-btn-item link-btn-wa' : 'link-btn-item';
+
+      const left = document.createElement('span');
+      left.className = 'd-inline-flex align-items-center gap-2';
+      const icon = document.createElement('i');
+      icon.className = iconClass;
+      const label = document.createElement('span');
+      label.textContent = title;
+      left.appendChild(icon);
+      left.appendChild(label);
+
+      const right = document.createElement('span');
+      right.className = 'd-inline-flex align-items-center gap-2';
+      if (badgeText) {
+        const b = document.createElement('span');
+        b.className = isWhatsApp ? 'badge bg-light text-dark' : 'badge bg-white text-dark border';
+        b.style.fontSize = '0.72rem';
+        b.textContent = badgeText;
+        right.appendChild(b);
+      }
+      const chev = document.createElement('i');
+      chev.className = 'bi bi-box-arrow-up-right small';
+      right.appendChild(chev);
+
+      a.appendChild(left);
+      a.appendChild(right);
+      return a;
+    }
+
+    (function initLinksHub() {
+      const params = new URLSearchParams(window.location.search);
+      const campName = (params.get('camp') || '').trim();
+      const naturaUrl = (params.get('natura') || '').trim();
+      const avonUrl = (params.get('avon') || '').trim();
+      const casaUrl = (params.get('casa') || '').trim();
+      const shopParam = (params.get('shop') || '').trim();
+      const waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
+
+      const subEl = document.getElementById('campaignSubtitle');
+      if (subEl) {
+        subEl.textContent = campName
+          ? `Campaña ${campName} • Catálogos vigentes, tienda y stock`
+          : 'Catálogos vigentes, tienda y stock disponible';
+      }
+
+      const linksBox = document.getElementById('mainLinksList');
+      if (linksBox) {
+        linksBox.innerHTML = '';
+        if (isSafeHttpUrl(naturaUrl)) {
+          linksBox.appendChild(createLinkRow({
+            href: naturaUrl,
+            iconClass: 'bi bi-flower1 text-danger',
+            title: 'Catálogo Natura',
+            badgeText: campName || 'Vigente'
+          }));
+        }
+        if (isSafeHttpUrl(avonUrl)) {
+          linksBox.appendChild(createLinkRow({
+            href: avonUrl,
+            iconClass: 'bi bi-stars text-danger',
+            title: 'Catálogo Avon',
+            badgeText: campName || 'Vigente'
+          }));
+        }
+        if (isSafeHttpUrl(casaUrl)) {
+          linksBox.appendChild(createLinkRow({
+            href: casaUrl,
+            iconClass: 'bi bi-house-heart',
+            title: 'Catálogo Casa & Estilo',
+            badgeText: campName || 'Vigente'
+          }));
+        }
+
+        const shopHref = isSafeHttpUrl(shopParam) ? shopParam : DEFAULT_SHOP_URL;
+        linksBox.appendChild(createLinkRow({
+          href: shopHref,
+          iconClass: 'bi bi-shop text-primary',
+          title: 'Tienda Online Natura',
+          badgeText: 'Online'
+        }));
+
+        const waMsg = campName
+          ? `¡Hola Euge! Vi tus enlaces de la campaña ${campName} y quería consultarte.`
+          : '¡Hola Euge! Vi tus enlaces y quería consultarte.';
+        linksBox.appendChild(createLinkRow({
+          href: `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`,
+          iconClass: 'bi bi-whatsapp',
+          title: `WhatsApp ${DEFAULT_WA_DISPLAY}`,
+          badgeText: 'Consultar',
+          isWhatsApp: true
+        }));
+      }
+
+      const stockItems = decodeStockParam(params.get('stock')).filter(it => it && it.name && (Number(it.qty) || 0) > 0);
+      const stockListEl = document.getElementById('availableStockList');
+      const stockPillEl = document.getElementById('stockCountPill');
+      const totalUnits = stockItems.reduce((acc, it) => acc + (Math.max(1, parseInt(it.qty, 10) || 1)), 0);
+      if (stockPillEl) stockPillEl.textContent = `${totalUnits} uds.`;
+
+      if (stockListEl) {
+        stockListEl.innerHTML = '';
+        if (stockItems.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'text-center text-muted small py-3 border rounded-3 bg-light';
+          empty.textContent = 'Consultá por WhatsApp disponibilidad de productos en stock.';
+          stockListEl.appendChild(empty);
+        } else {
+          stockItems.forEach(it => {
+            const qty = Math.max(1, parseInt(it.qty, 10) || 1);
+            const price = Number(it.price) || 0;
+            const brand = String(it.brand || 'Natura');
+
+            const card = document.createElement('div');
+            card.className = 'stock-item-card';
+
+            const info = document.createElement('div');
+            const topRow = document.createElement('div');
+            topRow.className = 'd-flex align-items-center gap-2 mb-1 flex-wrap';
+
+            const chip = document.createElement('span');
+            chip.className = 'brand-chip' + (brand.toLowerCase().includes('avon') ? ' avon' : (brand.toLowerCase().includes('casa') ? ' casa' : ''));
+            chip.textContent = brand;
+
+            const qtyBadge = document.createElement('span');
+            qtyBadge.className = 'badge bg-light text-dark border';
+            qtyBadge.textContent = `${qty} disp.`;
+
+            topRow.appendChild(chip);
+            topRow.appendChild(qtyBadge);
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'fw-bold';
+            nameEl.textContent = String(it.name);
+
+            info.appendChild(topRow);
+            info.appendChild(nameEl);
+
+            const actionBox = document.createElement('div');
+            actionBox.className = 'd-flex align-items-center gap-2 ms-auto';
+
+            if (price > 0) {
+              const priceEl = document.createElement('span');
+              priceEl.className = 'fw-extrabold';
+              priceEl.style.color = 'var(--avon)';
+              priceEl.textContent = `$${price.toFixed(2)}`;
+              actionBox.appendChild(priceEl);
+            }
+
+            const askBtn = document.createElement('a');
+            const askText = campName
+              ? `¡Hola Euge! Quería consultar por "${it.name}" del stock disponible (${campName}).`
+              : `¡Hola Euge! Quería consultar por "${it.name}" del stock disponible.`;
+            askBtn.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(askText)}`;
+            askBtn.target = '_blank';
+            askBtn.rel = 'noopener noreferrer';
+            askBtn.className = 'btn btn-sm btn-success fw-bold';
+            askBtn.textContent = 'Pedir';
+            actionBox.appendChild(askBtn);
+
+            card.appendChild(info);
+            card.appendChild(actionBox);
+            stockListEl.appendChild(card);
+          });
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
