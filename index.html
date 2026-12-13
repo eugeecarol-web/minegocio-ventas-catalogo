@@ -1,4 +1,4 @@
-v43
+v44
 <!doctype html>
 <html lang="es">
  <head>
@@ -6140,7 +6140,50 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             document.getElementById('ticketBalanceAmount').textContent = `$${saldo.toFixed(2)}`;
 
             const campObj = campaigns.find(c => c.name === o.campaign);
-            const qrTargetUrl = campObj?.linkNatura || campObj?.linkAvon || campObj?.linkCasa || 'https://www.natura.com.ar';
+            const availableForSalePayload = [];
+            orders.map(normalizeOrderData).forEach(ord => {
+                (ord.items || []).forEach(it => {
+                    const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
+                    if (!it?.isOwnStock || qty <= 0) return;
+                    const price = Number(it?.price) || 0;
+                    availableForSalePayload.push({
+                        brand: String(it?.brand || 'Natura'),
+                        code: String(it?.code || ''),
+                        name: String(it?.name || '').trim(),
+                        qty,
+                        price
+                    });
+                });
+            });
+
+            const encodeStockBase64Url = (arr) => {
+                try {
+                    const bytes = new TextEncoder().encode(JSON.stringify(arr));
+                    let bin = '';
+                    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+                    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                } catch (_) {
+                    return '';
+                }
+            };
+
+            const hubParams = new URLSearchParams();
+            if (o.campaign) hubParams.set('camp', String(o.campaign));
+            if (campObj?.linkNatura) hubParams.set('natura', String(campObj.linkNatura).trim());
+            if (campObj?.linkAvon) hubParams.set('avon', String(campObj.linkAvon).trim());
+            if (campObj?.linkCasa) hubParams.set('casa', String(campObj.linkCasa).trim());
+            hubParams.set('shop', 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol');
+            hubParams.set('wa', '5493815193109');
+            const encodedStock = encodeStockBase64Url(availableForSalePayload);
+            if (encodedStock && encodedStock.length <= 1800) {
+                hubParams.set('stock', encodedStock);
+            }
+
+            const baseHref = String(window.location.href || '').split('#')[0].split('?')[0];
+            const enlacesBaseUrl = baseHref.includes('/')
+                ? `${baseHref.slice(0, baseHref.lastIndexOf('/') + 1)}enlaces.html`
+                : 'enlaces.html';
+            const qrTargetUrl = `${enlacesBaseUrl}?${hubParams.toString()}`;
             const qrEl = document.getElementById('ticketQrImg');
             if (qrEl) {
                 qrEl.crossOrigin = 'anonymous';
