@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Catálogos, Tienda y Stock Disponible — Euge Carol</title>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -131,6 +133,14 @@
     const DEFAULT_SHOP_URL = 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol';
     const DEFAULT_WA_DIGITS = '5493815193109';
     const DEFAULT_WA_DISPLAY = '381-519-3109';
+    const firebaseConfig = {
+      apiKey: "AIzaSyD6nfEiJ8Rkka4sWKzHweZ6tvFZu6BsI-0",
+      authDomain: "minegocio-ventas-catalogo.firebaseapp.com",
+      projectId: "minegocio-ventas-catalogo",
+      storageBucket: "minegocio-ventas-catalogo.firebasestorage.app",
+      messagingSenderId: "1031476884953",
+      appId: "1:1031476884953:web:33e775518b497f1d3595c8"
+    };
 
     function isSafeHttpUrl(raw) {
       const s = String(raw || '').trim();
@@ -193,15 +203,7 @@
       return a;
     }
 
-    (function initLinksHub() {
-      const params = new URLSearchParams(window.location.search);
-      const campName = (params.get('camp') || '').trim();
-      const naturaUrl = (params.get('natura') || '').trim();
-      const avonUrl = (params.get('avon') || '').trim();
-      const casaUrl = (params.get('casa') || '').trim();
-      const shopParam = (params.get('shop') || '').trim();
-      const waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
-
+    function renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems }) {
       const subEl = document.getElementById('campaignSubtitle');
       if (subEl) {
         subEl.textContent = campName
@@ -257,21 +259,21 @@
         }));
       }
 
-      const stockItems = decodeStockParam(params.get('stock')).filter(it => it && it.name && (Number(it.qty) || 0) > 0);
+      const cleanStock = (Array.isArray(stockItems) ? stockItems : []).filter(it => it && it.name && (Number(it.qty) || 0) > 0);
       const stockListEl = document.getElementById('availableStockList');
       const stockPillEl = document.getElementById('stockCountPill');
-      const totalUnits = stockItems.reduce((acc, it) => acc + (Math.max(1, parseInt(it.qty, 10) || 1)), 0);
+      const totalUnits = cleanStock.reduce((acc, it) => acc + (Math.max(1, parseInt(it.qty, 10) || 1)), 0);
       if (stockPillEl) stockPillEl.textContent = `${totalUnits} uds.`;
 
       if (stockListEl) {
         stockListEl.innerHTML = '';
-        if (stockItems.length === 0) {
+        if (cleanStock.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'text-center text-muted small py-3 border rounded-3 bg-light';
           empty.textContent = 'Consultá por WhatsApp disponibilidad de productos en stock.';
           stockListEl.appendChild(empty);
         } else {
-          stockItems.forEach(it => {
+          cleanStock.forEach(it => {
             const qty = Math.max(1, parseInt(it.qty, 10) || 1);
             const price = Number(it.price) || 0;
             const brand = String(it.brand || 'Natura');
@@ -329,6 +331,38 @@
           });
         }
       }
+    }
+
+    (async function initLinksHub() {
+      const params = new URLSearchParams(window.location.search);
+      let campName = (params.get('camp') || '').trim();
+      let naturaUrl = (params.get('natura') || '').trim();
+      let avonUrl = (params.get('avon') || '').trim();
+      let casaUrl = (params.get('casa') || '').trim();
+      let shopParam = (params.get('shop') || '').trim();
+      let waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
+      let stockItems = decodeStockParam(params.get('stock'));
+
+      renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
+
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const fs = firebase.firestore();
+        const doc = await fs.collection('public_hub').doc('main').get();
+        if (doc.exists) {
+          const d = doc.data() || {};
+          if (!campName && d.camp) campName = String(d.camp).trim();
+          if (!naturaUrl && d.natura) naturaUrl = String(d.natura).trim();
+          if (!avonUrl && d.avon) avonUrl = String(d.avon).trim();
+          if (!casaUrl && d.casa) casaUrl = String(d.casa).trim();
+          if (!shopParam && d.shop) shopParam = String(d.shop).trim();
+          if (d.wa) waDigits = String(d.wa).replace(/\D/g, '') || waDigits;
+          if ((!stockItems || stockItems.length === 0) && Array.isArray(d.stock)) {
+            stockItems = d.stock;
+          }
+          renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
+        }
+      } catch (_) {}
     })();
   </script>
 </body>
