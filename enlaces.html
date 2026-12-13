@@ -95,12 +95,12 @@
       gap: 12px;
     }
     .stock-gallery-box {
-      width: 92px;
+      width: 104px;
       flex-shrink: 0;
     }
     .stock-gallery-frame {
-      width: 92px;
-      height: 92px;
+      width: 104px;
+      height: 104px;
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid var(--border-warm);
@@ -108,11 +108,15 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      touch-action: pan-y;
+      user-select: none;
+      cursor: grab;
     }
     .stock-gallery-frame img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      pointer-events: none;
     }
     .brand-chip {
       font-size: 0.72rem;
@@ -173,6 +177,26 @@
       }
     }
 
+    function extractValidImages(item) {
+      const candidates = [];
+      if (Array.isArray(item?.images)) {
+        candidates.push(...item.images);
+      } else if (typeof item?.images === 'string') {
+        candidates.push(...item.images.split(/[\n,]+/));
+      }
+      if (item?.image) {
+        candidates.push(item.image);
+      }
+      const unique = [];
+      candidates.forEach(c => {
+        const clean = String(c || '').trim();
+        if (isSafeHttpUrl(clean) && !unique.includes(clean)) {
+          unique.push(clean);
+        }
+      });
+      return unique;
+    }
+
     function createLinkRow({ href, iconClass, title, badgeText, isWhatsApp = false }) {
       const a = document.createElement('a');
       a.href = href;
@@ -207,7 +231,7 @@
       return a;
     }
 
-    function renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems }) {
+    function renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct = 0 }) {
       const subEl = document.getElementById('campaignSubtitle');
       if (subEl) {
         subEl.textContent = campName
@@ -279,10 +303,13 @@
         } else {
           cleanStock.forEach(it => {
             const qty = Math.max(1, parseInt(it.qty, 10) || 1);
-            const price = Number(it.price) || 0;
-            const discPct = Number(it.discountPct) || 0;
+            const rawOrig = Number(it.originalPrice ?? it.price) || 0;
+            const discPct = Number(it.discountPct ?? globalDiscountPct) || 0;
+            const price = it.price !== undefined && Number(it.price) > 0
+              ? Number(it.price)
+              : Number((rawOrig * (1 - (discPct / 100))).toFixed(2));
             const brand = String(it.brand || 'Natura');
-            const validImages = (Array.isArray(it.images) ? it.images : (it.image ? [it.image] : [])).filter(isSafeHttpUrl);
+            const validImages = extractValidImages(it);
 
             const card = document.createElement('div');
             card.className = 'stock-item-card';
@@ -328,8 +355,33 @@
                   imgEl.src = validImages[imgIdx];
                   counter.textContent = `${imgIdx + 1}/${validImages.length}`;
                 };
-                prevBtn.onclick = () => updateSlide(imgIdx - 1);
-                nextBtn.onclick = () => updateSlide(imgIdx + 1);
+
+                prevBtn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  updateSlide(imgIdx - 1);
+                });
+                nextBtn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  updateSlide(imgIdx + 1);
+                });
+
+                let startX = null;
+                frame.addEventListener('pointerdown', (ev) => {
+                  startX = ev.clientX;
+                });
+                frame.addEventListener('pointerup', (ev) => {
+                  if (startX === null) return;
+                  const dx = ev.clientX - startX;
+                  startX = null;
+                  if (Math.abs(dx) >= 18) {
+                    updateSlide(dx < 0 ? imgIdx + 1 : imgIdx - 1);
+                  } else {
+                    updateSlide(imgIdx + 1);
+                  }
+                });
+                frame.addEventListener('pointercancel', () => {
+                  startX = null;
+                });
 
                 navRow.appendChild(prevBtn);
                 navRow.appendChild(counter);
@@ -373,11 +425,20 @@
             actionBox.className = 'd-flex align-items-center gap-2 ms-auto';
 
             if (price > 0) {
+              const priceWrap = document.createElement('div');
+              priceWrap.className = 'text-end';
+              if (discPct > 0 && rawOrig > price) {
+                const origEl = document.createElement('div');
+                origEl.className = 'text-muted text-decoration-line-through small';
+                origEl.textContent = `$${rawOrig.toFixed(2)}`;
+                priceWrap.appendChild(origEl);
+              }
               const priceEl = document.createElement('span');
               priceEl.className = 'fw-extrabold';
               priceEl.style.color = 'var(--avon)';
               priceEl.textContent = `$${price.toFixed(2)}`;
-              actionBox.appendChild(priceEl);
+              priceWrap.appendChild(priceEl);
+              actionBox.appendChild(priceWrap);
             }
 
             const askBtn = document.createElement('a');
@@ -409,23 +470,30 @@
       let shopParam = (params.get('shop') || '').trim();
       let waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
       let stockItems = [];
+      let globalDiscountPct = 0;
 
-      if (shortSlug) {
+      const loadCached = (key) => {
         try {
-          const cached = JSON.parse(localStorage.getItem(`public_hub_camp_${shortSlug}`) || 'null');
-          if (cached && typeof cached === 'object') {
-            campName = cached.camp || campName;
-            naturaUrl = cached.natura || naturaUrl;
-            avonUrl = cached.avon || avonUrl;
-            casaUrl = cached.casa || casaUrl;
-            shopParam = cached.shop || shopParam;
-            waDigits = cached.wa || waDigits;
-            if (Array.isArray(cached.stock)) stockItems = cached.stock;
-          }
-        } catch (_) {}
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+          return null;
+        }
+      };
+
+      const cached = (shortSlug && loadCached(`public_hub_camp_${shortSlug}`)) || loadCached('public_hub_camp_main');
+      if (cached && typeof cached === 'object') {
+        campName = cached.camp || campName;
+        naturaUrl = cached.natura || naturaUrl;
+        avonUrl = cached.avon || avonUrl;
+        casaUrl = cached.casa || casaUrl;
+        shopParam = cached.shop || shopParam;
+        waDigits = cached.wa || waDigits;
+        globalDiscountPct = Number(cached.discountPct) || 0;
+        if (Array.isArray(cached.stock)) stockItems = cached.stock;
       }
 
-      renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
+      renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct });
 
       try {
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
@@ -443,8 +511,9 @@
           casaUrl = d.casa || casaUrl;
           shopParam = d.shop || shopParam;
           if (d.wa) waDigits = String(d.wa).replace(/\D/g, '') || waDigits;
+          if (d.discountPct !== undefined) globalDiscountPct = Number(d.discountPct) || 0;
           if (Array.isArray(d.stock)) stockItems = d.stock;
-          renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
+          renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct });
         }
       } catch (_) {}
     })();
