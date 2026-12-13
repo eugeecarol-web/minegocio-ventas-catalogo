@@ -1,5 +1,4 @@
-v48
-<!doctype html>
+v49<!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -6205,7 +6204,8 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 (ord.items || []).forEach(it => {
                     const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
                     if (!it?.isOwnStock || qty <= 0) return;
-                    const price = getDiscountedStockPrice(Number(it?.price) || 0);
+                    const origPrice = Number(it?.price) || 0;
+                    const price = getDiscountedStockPrice(origPrice);
                     const imgs = Array.isArray(it?.images) ? it.images.slice(0, 6) : (it?.image ? [it.image] : []);
                     availableForSalePayload.push({
                         brand: String(it?.brand || 'Natura'),
@@ -6213,6 +6213,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                         name: String(it?.name || '').trim(),
                         qty,
                         price,
+                        originalPrice: origPrice,
                         discountPct: stockGeneralDiscountPct,
                         images: imgs
                     });
@@ -7253,6 +7254,65 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             showToastMessage(images.length ? `¡${images.length} imagen(es) guardada(s) para el producto!` : 'Imágenes quitadas del producto.');
         }
 
+        function syncPublicHubStockSnapshot(preferredCampaign = '') {
+            try {
+                const activeOrPrefCamp = preferredCampaign
+                    || (campaigns.find(c => c.status === 'Activa')?.name)
+                    || (campaigns[0]?.name)
+                    || '';
+                const campObj = campaigns.find(c => c.name === activeOrPrefCamp) || campaigns.find(c => c.status === 'Activa') || campaigns[0] || null;
+                const campLabel = activeOrPrefCamp || campObj?.name || '';
+                const campSlug = String(campLabel || 'main')
+                    .trim()
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '') || 'main';
+
+                const stockPayload = [];
+                orders.map(normalizeOrderData).forEach(ord => {
+                    (ord.items || []).forEach(it => {
+                        const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
+                        if (!it?.isOwnStock || qty <= 0) return;
+                        const origPrice = Number(it?.price) || 0;
+                        const price = getDiscountedStockPrice(origPrice);
+                        const imgs = Array.isArray(it?.images) ? it.images.slice(0, 6) : (it?.image ? [it.image] : []);
+                        stockPayload.push({
+                            brand: String(it?.brand || 'Natura'),
+                            code: String(it?.code || ''),
+                            name: String(it?.name || '').trim(),
+                            qty,
+                            price,
+                            originalPrice: origPrice,
+                            discountPct: stockGeneralDiscountPct,
+                            images: imgs
+                        });
+                    });
+                });
+
+                const payload = {
+                    updatedAt: Date.now(),
+                    camp: campLabel,
+                    natura: String(campObj?.linkNatura || '').trim(),
+                    avon: String(campObj?.linkAvon || '').trim(),
+                    casa: String(campObj?.linkCasa || '').trim(),
+                    shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
+                    wa: '5493815193109',
+                    discountPct: stockGeneralDiscountPct,
+                    stock: stockPayload
+                };
+
+                try {
+                    localStorage.setItem(`public_hub_camp_${campSlug}`, JSON.stringify(payload));
+                    localStorage.setItem('public_hub_camp_main', JSON.stringify(payload));
+                } catch (_) {}
+
+                if (db && auth?.currentUser) {
+                    db.collection('public_hub').doc('main').set(payload, { merge: true }).catch(() => {});
+                    db.collection('public_hub').doc(`camp_${campSlug}`).set(payload, { merge: true }).catch(() => {});
+                }
+            } catch (_) {}
+        }
+
         function renderOwnStock() {
             const tbody = document.getElementById('ownStockTable');
             const personalTbody = document.getElementById('personalUseStockTable');
@@ -7584,6 +7644,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                 }
             }
         }
+            syncPublicHubStockSnapshot();
         async function toggleStockImmediateDelivery(orderId, itemIndex, isReady) {
             const stockOrder = orders.find(o => o.id === orderId);
             if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
