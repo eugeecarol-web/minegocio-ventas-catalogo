@@ -1,4 +1,4 @@
-v7 <!doctype html>
+v9<!doctype html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -566,14 +566,16 @@ v7 <!doctype html>
     (async function initLinksHub() {
       const params = new URLSearchParams(window.location.search);
       const shortSlug = (params.get('c') || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '');
-      let campName = (params.get('camp') || '').trim();
-      let naturaUrl = (params.get('natura') || '').trim();
-      let avonUrl = (params.get('avon') || '').trim();
-      let casaUrl = (params.get('casa') || '').trim();
-      let shopParam = (params.get('shop') || '').trim();
-      let waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
-      let stockItems = [];
-      let globalDiscountPct = 0;
+      const state = {
+        campName: (params.get('camp') || '').trim(),
+        naturaUrl: (params.get('natura') || '').trim(),
+        avonUrl: (params.get('avon') || '').trim(),
+        casaUrl: (params.get('casa') || '').trim(),
+        shopParam: (params.get('shop') || '').trim(),
+        waDigits: (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS,
+        stockItems: [],
+        globalDiscountPct: 0
+      };
 
       const loadCached = (key) => {
         try {
@@ -584,40 +586,50 @@ v7 <!doctype html>
         }
       };
 
-      const cached = (shortSlug && loadCached(`public_hub_camp_${shortSlug}`)) || loadCached('public_hub_camp_main');
-      if (cached && typeof cached === 'object') {
-        campName = cached.camp || campName;
-        naturaUrl = cached.natura || naturaUrl;
-        avonUrl = cached.avon || avonUrl;
-        casaUrl = cached.casa || casaUrl;
-        shopParam = cached.shop || shopParam;
-        waDigits = cached.wa || waDigits;
-        globalDiscountPct = Number(cached.discountPct) || 0;
-        if (Array.isArray(cached.stock)) stockItems = cached.stock;
-      }
+      const applyPayloadObject = (d) => {
+        if (!d || typeof d !== 'object') return;
+        if (d.camp !== undefined) state.campName = String(d.camp || '').trim();
+        if (d.natura !== undefined) state.naturaUrl = String(d.natura || '').trim();
+        if (d.avon !== undefined) state.avonUrl = String(d.avon || '').trim();
+        if (d.casa !== undefined) state.casaUrl = String(d.casa || '').trim();
+        if (d.shop !== undefined) state.shopParam = String(d.shop || '').trim();
+        if (d.wa) state.waDigits = String(d.wa).replace(/\D/g, '') || DEFAULT_WA_DIGITS;
+        if (d.discountPct !== undefined) state.globalDiscountPct = Number(d.discountPct) || 0;
+        if (Array.isArray(d.stock)) state.stockItems = d.stock;
+        renderHubView(state);
+      };
 
-      renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct });
+      const cached = (shortSlug && loadCached(`public_hub_camp_${shortSlug}`)) || loadCached('public_hub_camp_main');
+      if (cached) applyPayloadObject(cached);
+      else renderHubView(state);
+
+      window.addEventListener('storage', (ev) => {
+        if (!ev || !ev.key || !ev.newValue) return;
+        const expectedKey = shortSlug ? `public_hub_camp_${shortSlug}` : 'public_hub_camp_main';
+        if (ev.key === expectedKey || (!shortSlug && ev.key.startsWith('public_hub_camp_'))) {
+          try {
+            applyPayloadObject(JSON.parse(ev.newValue));
+          } catch (_) {}
+        }
+      });
 
       try {
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const fs = firebase.firestore();
         const docId = shortSlug ? `camp_${shortSlug}` : 'main';
-        let doc = await fs.collection('public_hub').doc(docId).get();
-        if (!doc.exists && docId !== 'main') {
-          doc = await fs.collection('public_hub').doc('main').get();
-        }
-        if (doc.exists) {
-          const d = doc.data() || {};
-          campName = d.camp || campName;
-          naturaUrl = d.natura || naturaUrl;
-          avonUrl = d.avon || avonUrl;
-          casaUrl = d.casa || casaUrl;
-          shopParam = d.shop || shopParam;
-          if (d.wa) waDigits = String(d.wa).replace(/\D/g, '') || waDigits;
-          if (d.discountPct !== undefined) globalDiscountPct = Number(d.discountPct) || 0;
-          if (Array.isArray(d.stock)) stockItems = d.stock;
-          renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct });
-        }
+        const targetRef = fs.collection('public_hub').doc(docId);
+
+        targetRef.onSnapshot((doc) => {
+          if (doc && doc.exists) {
+            applyPayloadObject(doc.data() || {});
+          } else if (docId !== 'main') {
+            fs.collection('public_hub').doc('main').get().then((mainDoc) => {
+              if (mainDoc && mainDoc.exists) {
+                applyPayloadObject(mainDoc.data() || {});
+              }
+            }).catch(() => {});
+          }
+        }, () => {});
       } catch (_) {}
     })();
   </script>
