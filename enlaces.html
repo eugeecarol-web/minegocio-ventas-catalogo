@@ -92,7 +92,27 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
+    }
+    .stock-gallery-box {
+      width: 92px;
+      flex-shrink: 0;
+    }
+    .stock-gallery-frame {
+      width: 92px;
+      height: 92px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-warm);
+      background: var(--bg-cream);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stock-gallery-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
     .brand-chip {
       font-size: 0.72rem;
@@ -150,22 +170,6 @@
         return u.protocol === 'https:' || u.protocol === 'http:';
       } catch (_) {
         return false;
-      }
-    }
-
-    function decodeStockParam(b64u) {
-      if (!b64u) return [];
-      try {
-        let norm = String(b64u).replace(/-/g, '+').replace(/_/g, '/');
-        while (norm.length % 4) norm += '=';
-        const binStr = atob(norm);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        const jsonStr = new TextDecoder().decode(bytes);
-        const parsed = JSON.parse(jsonStr);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch (_) {
-        return [];
       }
     }
 
@@ -276,10 +280,65 @@
           cleanStock.forEach(it => {
             const qty = Math.max(1, parseInt(it.qty, 10) || 1);
             const price = Number(it.price) || 0;
+            const discPct = Number(it.discountPct) || 0;
             const brand = String(it.brand || 'Natura');
+            const validImages = (Array.isArray(it.images) ? it.images : (it.image ? [it.image] : [])).filter(isSafeHttpUrl);
 
             const card = document.createElement('div');
             card.className = 'stock-item-card';
+
+            const leftGroup = document.createElement('div');
+            leftGroup.className = 'd-flex align-items-center gap-3 flex-grow-1';
+
+            if (validImages.length > 0) {
+              let imgIdx = 0;
+              const galBox = document.createElement('div');
+              galBox.className = 'stock-gallery-box text-center';
+
+              const frame = document.createElement('div');
+              frame.className = 'stock-gallery-frame';
+              const imgEl = document.createElement('img');
+              imgEl.src = validImages[0];
+              imgEl.alt = String(it.name);
+              frame.appendChild(imgEl);
+              galBox.appendChild(frame);
+
+              if (validImages.length > 1) {
+                const navRow = document.createElement('div');
+                navRow.className = 'd-flex align-items-center justify-content-between mt-1 gap-1';
+                const prevBtn = document.createElement('button');
+                prevBtn.type = 'button';
+                prevBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-1';
+                prevBtn.setAttribute('aria-label', 'Foto anterior');
+                prevBtn.innerHTML = '<i class="bi bi-chevron-left"></i>';
+
+                const counter = document.createElement('span');
+                counter.className = 'text-muted fw-semibold';
+                counter.style.fontSize = '10px';
+                counter.textContent = `1/${validImages.length}`;
+
+                const nextBtn = document.createElement('button');
+                nextBtn.type = 'button';
+                nextBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-1';
+                nextBtn.setAttribute('aria-label', 'Siguiente foto');
+                nextBtn.innerHTML = '<i class="bi bi-chevron-right"></i>';
+
+                const updateSlide = (nextIndex) => {
+                  imgIdx = (nextIndex + validImages.length) % validImages.length;
+                  imgEl.src = validImages[imgIdx];
+                  counter.textContent = `${imgIdx + 1}/${validImages.length}`;
+                };
+                prevBtn.onclick = () => updateSlide(imgIdx - 1);
+                nextBtn.onclick = () => updateSlide(imgIdx + 1);
+
+                navRow.appendChild(prevBtn);
+                navRow.appendChild(counter);
+                navRow.appendChild(nextBtn);
+                galBox.appendChild(navRow);
+              }
+
+              leftGroup.appendChild(galBox);
+            }
 
             const info = document.createElement('div');
             const topRow = document.createElement('div');
@@ -295,6 +354,12 @@
 
             topRow.appendChild(chip);
             topRow.appendChild(qtyBadge);
+            if (discPct > 0) {
+              const dBadge = document.createElement('span');
+              dBadge.className = 'badge bg-danger';
+              dBadge.textContent = `-${discPct}%`;
+              topRow.appendChild(dBadge);
+            }
 
             const nameEl = document.createElement('div');
             nameEl.className = 'fw-bold';
@@ -302,6 +367,7 @@
 
             info.appendChild(topRow);
             info.appendChild(nameEl);
+            leftGroup.appendChild(info);
 
             const actionBox = document.createElement('div');
             actionBox.className = 'd-flex align-items-center gap-2 ms-auto';
@@ -325,7 +391,7 @@
             askBtn.textContent = 'Pedir';
             actionBox.appendChild(askBtn);
 
-            card.appendChild(info);
+            card.appendChild(leftGroup);
             card.appendChild(actionBox);
             stockListEl.appendChild(card);
           });
@@ -335,31 +401,49 @@
 
     (async function initLinksHub() {
       const params = new URLSearchParams(window.location.search);
+      const shortSlug = (params.get('c') || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '');
       let campName = (params.get('camp') || '').trim();
       let naturaUrl = (params.get('natura') || '').trim();
       let avonUrl = (params.get('avon') || '').trim();
       let casaUrl = (params.get('casa') || '').trim();
       let shopParam = (params.get('shop') || '').trim();
       let waDigits = (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS;
-      let stockItems = decodeStockParam(params.get('stock'));
+      let stockItems = [];
+
+      if (shortSlug) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(`public_hub_camp_${shortSlug}`) || 'null');
+          if (cached && typeof cached === 'object') {
+            campName = cached.camp || campName;
+            naturaUrl = cached.natura || naturaUrl;
+            avonUrl = cached.avon || avonUrl;
+            casaUrl = cached.casa || casaUrl;
+            shopParam = cached.shop || shopParam;
+            waDigits = cached.wa || waDigits;
+            if (Array.isArray(cached.stock)) stockItems = cached.stock;
+          }
+        } catch (_) {}
+      }
 
       renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
 
       try {
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const fs = firebase.firestore();
-        const doc = await fs.collection('public_hub').doc('main').get();
+        const docId = shortSlug ? `camp_${shortSlug}` : 'main';
+        let doc = await fs.collection('public_hub').doc(docId).get();
+        if (!doc.exists && docId !== 'main') {
+          doc = await fs.collection('public_hub').doc('main').get();
+        }
         if (doc.exists) {
           const d = doc.data() || {};
-          if (!campName && d.camp) campName = String(d.camp).trim();
-          if (!naturaUrl && d.natura) naturaUrl = String(d.natura).trim();
-          if (!avonUrl && d.avon) avonUrl = String(d.avon).trim();
-          if (!casaUrl && d.casa) casaUrl = String(d.casa).trim();
-          if (!shopParam && d.shop) shopParam = String(d.shop).trim();
+          campName = d.camp || campName;
+          naturaUrl = d.natura || naturaUrl;
+          avonUrl = d.avon || avonUrl;
+          casaUrl = d.casa || casaUrl;
+          shopParam = d.shop || shopParam;
           if (d.wa) waDigits = String(d.wa).replace(/\D/g, '') || waDigits;
-          if ((!stockItems || stockItems.length === 0) && Array.isArray(d.stock)) {
-            stockItems = d.stock;
-          }
+          if (Array.isArray(d.stock)) stockItems = d.stock;
           renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems });
         }
       } catch (_) {}
