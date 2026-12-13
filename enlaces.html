@@ -1,4 +1,4 @@
-v10<!doctype html>
+<!doctype html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -404,11 +404,21 @@ v10<!doctype html>
         } else {
           cleanStock.forEach(it => {
             const qty = Math.max(1, parseInt(it.qty, 10) || 1);
-            const rawOrig = Number(it.originalPrice ?? it.price) || 0;
-            const discPct = Number(it.discountPct ?? globalDiscountPct) || 0;
-            const price = it.price !== undefined && Number(it.price) > 0
-              ? Number(it.price)
-              : Number((rawOrig * (1 - (discPct / 100))).toFixed(2));
+            const rawDiscount = (Number(it.discountPct) > 0)
+              ? Number(it.discountPct)
+              : (Number(globalDiscountPct) || 0);
+            const discPct = Math.max(0, Math.min(99, rawDiscount));
+            const basePriceVal = Number(it.price) || 0;
+            const explicitOrig = Number(it.originalPrice) || 0;
+            const computedOrig = explicitOrig > basePriceVal
+              ? explicitOrig
+              : (discPct > 0 && basePriceVal > 0
+                  ? Number((basePriceVal / (1 - (discPct / 100))).toFixed(2))
+                  : basePriceVal);
+            const price = discPct > 0 && explicitOrig > 0
+              ? Number((explicitOrig * (1 - (discPct / 100))).toFixed(2))
+              : basePriceVal;
+            const rawOrig = computedOrig;
             const brand = String(it.brand || 'Natura');
             const validImages = extractValidImages(it);
 
