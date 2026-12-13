@@ -1,4 +1,4 @@
-v 50 <!doctype html>
+v52<!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -3666,6 +3666,7 @@ function showToastMessage(msg, type = 'success') {
                         </div>
                     </div>`;
             });
+            syncPublicHubStockSnapshot();
         }
 
                 let parsedImportedOrderRows = [];
@@ -6198,53 +6199,17 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             document.getElementById('ticketPaidAmount').textContent = `$${paid.toFixed(2)}`;
             document.getElementById('ticketBalanceAmount').textContent = `$${saldo.toFixed(2)}`;
 
-            const campObj = campaigns.find(c => c.name === o.campaign);
-            const availableForSalePayload = [];
-            orders.map(normalizeOrderData).forEach(ord => {
-                (ord.items || []).forEach(it => {
-                    const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
-                    if (!it?.isOwnStock || qty <= 0) return;
-                    const origPrice = Number(it?.price) || 0;
-                    const price = getDiscountedStockPrice(origPrice);
-                    const imgs = Array.isArray(it?.images) ? it.images.slice(0, 6) : (it?.image ? [it.image] : []);
-                    availableForSalePayload.push({
-                        brand: String(it?.brand || 'Natura'),
-                        code: String(it?.code || ''),
-                        name: String(it?.name || '').trim(),
-                        qty,
-                        price,
-                        originalPrice: origPrice,
-                        discountPct: stockGeneralDiscountPct,
-                        images: imgs
-                    });
-                });
-            });
-
-            const campSlug = String(o.campaign || 'main')
-                .trim()
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '_')
-                .replace(/^_|_$/g, '') || 'main';
-
-            const hubPayload = {
-                updatedAt: Date.now(),
-                camp: String(o.campaign || ''),
-                natura: String(campObj?.linkNatura || '').trim(),
-                avon: String(campObj?.linkAvon || '').trim(),
-                casa: String(campObj?.linkCasa || '').trim(),
-                shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
-                wa: '5493815193109',
-                stock: availableForSalePayload
-            };
+            const activeCampObj = campaigns.find(c => String(c?.status || '').trim().toLowerCase() === 'activa') || null;
+            const hasActiveCamp = Boolean(activeCampObj);
+            const hubPayload = buildPublicHubPayload(activeCampObj ? activeCampObj.name : '');
 
             try {
-                localStorage.setItem(`public_hub_camp_${campSlug}`, JSON.stringify(hubPayload));
+                localStorage.setItem('public_hub_camp_main', JSON.stringify(hubPayload));
             } catch (_) {}
 
             if (db && auth?.currentUser) {
                 try {
-                    db.collection('public_hub').doc('main').set(hubPayload, { merge: true }).catch(() => {});
-                    db.collection('public_hub').doc(`camp_${campSlug}`).set(hubPayload, { merge: true }).catch(() => {});
+                    db.collection('public_hub').doc('main').set(hubPayload).catch(() => {});
                 } catch (_) {}
             }
 
@@ -6252,9 +6217,7 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
             const enlacesBaseUrl = baseHref.includes('/')
                 ? `${baseHref.slice(0, baseHref.lastIndexOf('/') + 1)}enlaces.html`
                 : 'enlaces.html';
-            const qrTargetUrl = o.campaign
-                ? `${enlacesBaseUrl}?c=${encodeURIComponent(campSlug)}`
-                : enlacesBaseUrl;
+            const qrTargetUrl = enlacesBaseUrl;
             const qrEl = document.getElementById('ticketQrImg');
             if (qrEl) {
                 qrEl.crossOrigin = 'anonymous';
@@ -7233,10 +7196,11 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             const stockOrder = orders.find(o => o.id === orderId);
             if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
 
+            const dedupImages = Array.from(new Set((Array.isArray(images) ? images : []).map(u => String(u || '').trim()).filter(Boolean)));
             const updatedItems = [...stockOrder.items];
             const cleanItem = { ...updatedItems[itemIndex] };
-            cleanItem.images = Array.isArray(images) ? images : [];
-            cleanItem.image = images.length > 0 ? images[0] : '';
+            cleanItem.images = dedupImages;
+            cleanItem.image = dedupImages.length > 0 ? dedupImages[0] : '';
             updatedItems[itemIndex] = cleanItem;
 
             const localIdx = orders.findIndex(o => o.id === orderId);
@@ -7256,61 +7220,71 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             showToastMessage(images.length ? `¡${images.length} imagen(es) guardada(s) para el producto!` : 'Imágenes quitadas del producto.');
         }
 
-        function syncPublicHubStockSnapshot(preferredCampaign = '') {
-            try {
-                const activeOrPrefCamp = preferredCampaign
-                    || (campaigns.find(c => c.status === 'Activa')?.name)
-                    || (campaigns[0]?.name)
-                    || '';
-                const campObj = campaigns.find(c => c.name === activeOrPrefCamp) || campaigns.find(c => c.status === 'Activa') || campaigns[0] || null;
-                const campLabel = activeOrPrefCamp || campObj?.name || '';
-                const campSlug = String(campLabel || 'main')
-                    .trim()
-                    .toLowerCase()
-                    .replace(/[^a-z0-9]+/g, '_')
-                    .replace(/^_|_$/g, '') || 'main';
+        function buildPublicHubPayload() {
+            const activeCampObj = campaigns.find(c => String(c?.status || '').trim().toLowerCase() === 'activa') || null;
+            const hasActiveCampaign = Boolean(activeCampObj);
+            const campLabel = hasActiveCampaign ? String(activeCampObj.name || '').trim() : '';
 
-                const stockPayload = [];
-                orders.map(normalizeOrderData).forEach(ord => {
-                    (ord.items || []).forEach(it => {
-                        const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
-                        if (!it?.isOwnStock || qty <= 0) return;
-                        const origPrice = Number(it?.price) || 0;
-                        const price = getDiscountedStockPrice(origPrice);
-                        const imgs = Array.isArray(it?.images) ? it.images.slice(0, 6) : (it?.image ? [it.image] : []);
-                        stockPayload.push({
-                            brand: String(it?.brand || 'Natura'),
-                            code: String(it?.code || ''),
-                            name: String(it?.name || '').trim(),
+            const stockMapByKey = new Map();
+            orders.map(normalizeOrderData).forEach(ord => {
+                (ord.items || []).forEach(it => {
+                    const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
+                    if (!it?.isOwnStock || qty <= 0) return;
+                    const brand = String(it?.brand || 'Natura');
+                    const code = String(it?.code || '').trim();
+                    const name = String(it?.name || '').trim();
+                    const origPrice = Number(it?.price) || 0;
+                    const price = getDiscountedStockPrice(origPrice);
+                    const rawImgs = Array.isArray(it?.images) ? it.images : (it?.image ? [it.image] : []);
+                    const imgs = Array.from(new Set(rawImgs.map(u => String(u || '').trim()).filter(Boolean))).slice(0, 6);
+                    const aggKey = `${brand.toLowerCase()}|${code.toLowerCase()}|${name.toLowerCase()}`;
+
+                    if (stockMapByKey.has(aggKey)) {
+                        const prevEntry = stockMapByKey.get(aggKey);
+                        prevEntry.qty += qty;
+                        if (Array.isArray(it?.images)) {
+                            prevEntry.images = imgs;
+                        } else if (imgs.length > 0 && prevEntry.images.length === 0) {
+                            prevEntry.images = imgs;
+                        }
+                    } else {
+                        stockMapByKey.set(aggKey, {
+                            brand,
+                            code,
+                            name,
                             qty,
                             price,
                             originalPrice: origPrice,
                             discountPct: stockGeneralDiscountPct,
                             images: imgs
                         });
-                    });
+                    }
                 });
+            });
 
-                const payload = {
-                    updatedAt: Date.now(),
-                    camp: campLabel,
-                    natura: String(campObj?.linkNatura || '').trim(),
-                    avon: String(campObj?.linkAvon || '').trim(),
-                    casa: String(campObj?.linkCasa || '').trim(),
-                    shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
-                    wa: '5493815193109',
-                    discountPct: stockGeneralDiscountPct,
-                    stock: stockPayload
-                };
+            return {
+                updatedAt: Date.now(),
+                hasActiveCampaign,
+                camp: campLabel,
+                natura: hasActiveCampaign ? String(activeCampObj?.linkNatura || '').trim() : '',
+                avon: hasActiveCampaign ? String(activeCampObj?.linkAvon || '').trim() : '',
+                casa: hasActiveCampaign ? String(activeCampObj?.linkCasa || '').trim() : '',
+                shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
+                wa: '5493815193109',
+                discountPct: stockGeneralDiscountPct,
+                stock: Array.from(stockMapByKey.values())
+            };
+        }
 
+        function syncPublicHubStockSnapshot() {
+            try {
+                const payload = buildPublicHubPayload();
                 try {
-                    localStorage.setItem(`public_hub_camp_${campSlug}`, JSON.stringify(payload));
                     localStorage.setItem('public_hub_camp_main', JSON.stringify(payload));
                 } catch (_) {}
 
                 if (db && auth?.currentUser) {
-                    db.collection('public_hub').doc('main').set(payload, { merge: true }).catch(() => {});
-                    db.collection('public_hub').doc(`camp_${campSlug}`).set(payload, { merge: true }).catch(() => {});
+                    db.collection('public_hub').doc('main').set(payload).catch(() => {});
                 }
             } catch (_) {}
         }
