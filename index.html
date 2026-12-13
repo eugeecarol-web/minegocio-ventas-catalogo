@@ -1,4 +1,4 @@
-v40
+v42
 <!doctype html>
 <html lang="es">
  <head>
@@ -2734,7 +2734,7 @@ function showToastMessage(msg, type = 'success') {
             return rows;
         }
 
-        function resolveKitItemCostInfo(item, currentOrder = null) {
+                        function resolveKitItemCostInfo(item, currentOrder = null) {
             const qty = Math.max(1, parseInt(item?.qty ?? item?.quantity ?? 1, 10) || 1);
             const isGift = Boolean(item?.isGift ?? item?.isCompanyGift);
             if (isGift) return { totalCost: 0, unitCost: 0, sharePct: 0 };
@@ -2764,7 +2764,7 @@ function showToastMessage(msg, type = 'success') {
                 : allOrders.find(ord => ord && Array.isArray(ord.items) && ord.items.some(matchesHeader));
             const hdr = parentOrder?.items?.find(matchesHeader);
 
-            // 1. Fuente principal: cálculo proporcional exacto igual que en "Distribución del Kit" ("Costo prop.") sin recursión
+            // Cálculo proporcional al valor de referencia/venta de cada ítem del kit (Opción A)
             if (parentOrder && hdr && Number(hdr.cost) > 0) {
                 const distRows = getRawKitDistributionRowsForProration(parentOrder, hdr);
                 if (distRows && distRows.length > 0) {
@@ -2800,7 +2800,6 @@ function showToastMessage(msg, type = 'success') {
                 }
             }
 
-            // 2. Segundo respaldo: tracker del kit
             if (hdr && Array.isArray(hdr.kitComponentsTracker)) {
                 const tr = hdr.kitComponentsTracker.find(c =>
                     String(c.name || '').trim().toLowerCase() === cleanItemName
@@ -2816,21 +2815,18 @@ function showToastMessage(msg, type = 'success') {
                 }
             }
 
-            // 3. Fallback a unitCost o cost guardado en el ítem
-            const savedUnitCost = Number(item?.unitCost);
-            if (Number.isFinite(savedUnitCost) && savedUnitCost > 0) {
+            const explicitSavedCost = Number(item?.cost);
+            if (Number.isFinite(explicitSavedCost) && explicitSavedCost > 0) {
                 return {
-                    totalCost: Number((savedUnitCost * qty).toFixed(2)),
-                    unitCost: savedUnitCost,
+                    totalCost: explicitSavedCost,
+                    unitCost: Number((explicitSavedCost / qty).toFixed(2)),
                     sharePct: Number(item?.kitSharePct) || 0
                 };
             }
 
-            const savedCost = Number(item?.cost);
-            const c = Number.isFinite(savedCost) && savedCost > 0 ? savedCost : 0;
             return {
-                totalCost: c,
-                unitCost: Number((c / qty).toFixed(2)),
+                totalCost: 0,
+                unitCost: 0,
                 sharePct: Number(item?.kitSharePct) || 0
             };
         }
@@ -7236,9 +7232,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                                     <button class="btn btn-sm btn-outline-success fw-semibold" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal">
                                         <i class="bi bi-person-heart me-1"></i> Consumo
                                     </button>
-                                    ${qty > 1 ? `<button class="btn btn-sm btn-outline-dark fw-semibold" onclick="openSplitStockModal('${entry.orderId}', ${entry.itemIndex})" title="Repartir unidades a distintos destinos">
-                                        <i class="bi bi-diagram-3 me-1"></i> Repartir
-                                    </button>` : ''}
+                                    
                                     <button class="btn btn-sm btn-outline-primary btn-icon-action" onclick="editOrder('${entry.orderId}')" title="Editar producto">
                                         <i class="bi bi-pencil"></i>
                                     </button>
