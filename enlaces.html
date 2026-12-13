@@ -1,4 +1,4 @@
-<!doctype html>
+v7 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -110,13 +110,12 @@
       justify-content: center;
       touch-action: pan-y;
       user-select: none;
-      cursor: grab;
+      cursor: zoom-in;
     }
     .stock-gallery-frame img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      pointer-events: none;
     }
     .brand-chip {
       font-size: 0.72rem;
@@ -128,6 +127,37 @@
     }
     .brand-chip.avon { background: var(--avon); }
     .brand-chip.casa { background: var(--casa); }
+    .lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 14, 12, 0.9);
+      z-index: 1080;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .lightbox-backdrop.show {
+      display: flex;
+    }
+    .lightbox-inner {
+      position: relative;
+      max-width: 95vw;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .lightbox-img {
+      max-width: 100%;
+      max-height: 82vh;
+      width: auto;
+      height: auto;
+      border-radius: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      background: #FFFFFF;
+    }
   </style>
 </head>
 <body>
@@ -153,6 +183,27 @@
     </div>
   </main>
 
+  <div id="fullSizeLightbox" class="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Imagen en tamaño real">
+    <div class="lightbox-inner" onclick="event.stopPropagation()">
+      <div class="d-flex align-items-center justify-content-between w-100 text-white gap-2">
+        <span id="lightboxTitle" class="small fw-bold text-truncate"></span>
+        <button type="button" id="lightboxCloseBtn" class="btn btn-sm btn-light fw-bold" aria-label="Cerrar imagen">
+          <i class="bi bi-x-lg"></i> Cerrar
+        </button>
+      </div>
+      <img id="lightboxImg" src="" alt="" class="lightbox-img">
+      <div id="lightboxNav" class="d-flex align-items-center gap-3 text-white d-none">
+        <button type="button" id="lightboxPrevBtn" class="btn btn-sm btn-outline-light fw-bold">
+          <i class="bi bi-chevron-left"></i> Anterior
+        </button>
+        <span id="lightboxCounter" class="small fw-bold">1/1</span>
+        <button type="button" id="lightboxNextBtn" class="btn btn-sm btn-outline-light fw-bold">
+          Siguiente <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_SHOP_URL = 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol';
     const DEFAULT_WA_DIGITS = '5493815193109';
@@ -166,6 +217,47 @@
       appId: "1:1031476884953:web:33e775518b497f1d3595c8"
     };
 
+    let lbImages = [];
+    let lbIndex = 0;
+
+    function updateLightboxSlide(nextIdx) {
+      if (!lbImages.length) return;
+      lbIndex = (nextIdx + lbImages.length) % lbImages.length;
+      const img = document.getElementById('lightboxImg');
+      const counter = document.getElementById('lightboxCounter');
+      if (img) img.src = lbImages[lbIndex];
+      if (counter) counter.textContent = `${lbIndex + 1}/${lbImages.length}`;
+    }
+
+    function openFullSizeLightbox(images, startIndex, productName) {
+      if (!Array.isArray(images) || !images.length) return;
+      lbImages = images;
+      lbIndex = Math.max(0, Math.min(images.length - 1, startIndex || 0));
+      const backdrop = document.getElementById('fullSizeLightbox');
+      const titleEl = document.getElementById('lightboxTitle');
+      const navEl = document.getElementById('lightboxNav');
+      if (titleEl) titleEl.textContent = productName || 'Imagen del producto';
+      if (navEl) {
+        if (images.length > 1) navEl.classList.remove('d-none');
+        else navEl.classList.add('d-none');
+      }
+      updateLightboxSlide(lbIndex);
+      if (backdrop) backdrop.classList.add('show');
+    }
+
+    function closeFullSizeLightbox() {
+      const backdrop = document.getElementById('fullSizeLightbox');
+      if (backdrop) backdrop.classList.remove('show');
+    }
+
+    document.getElementById('fullSizeLightbox')?.addEventListener('click', closeFullSizeLightbox);
+    document.getElementById('lightboxCloseBtn')?.addEventListener('click', closeFullSizeLightbox);
+    document.getElementById('lightboxPrevBtn')?.addEventListener('click', () => updateLightboxSlide(lbIndex - 1));
+    document.getElementById('lightboxNextBtn')?.addEventListener('click', () => updateLightboxSlide(lbIndex + 1));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeFullSizeLightbox();
+    });
+
     function isSafeHttpUrl(raw) {
       const s = String(raw || '').trim();
       if (!s) return false;
@@ -178,13 +270,13 @@
     }
 
     function extractValidImages(item) {
+      if (!item || typeof item !== 'object') return [];
       const candidates = [];
-      if (Array.isArray(item?.images)) {
+      if (Array.isArray(item.images)) {
         candidates.push(...item.images);
-      } else if (typeof item?.images === 'string') {
+      } else if (typeof item.images === 'string') {
         candidates.push(...item.images.split(/[\n,]+/));
-      }
-      if (item?.image) {
+      } else if (item.image) {
         candidates.push(item.image);
       }
       const unique = [];
@@ -330,6 +422,41 @@
               frame.appendChild(imgEl);
               galBox.appendChild(frame);
 
+              const updateSlide = (nextIndex) => {
+                imgIdx = (nextIndex + validImages.length) % validImages.length;
+                imgEl.src = validImages[imgIdx];
+                const counter = galBox.querySelector('.slide-counter');
+                if (counter) counter.textContent = `${imgIdx + 1}/${validImages.length}`;
+              };
+
+              let startX = null;
+              let movedDuringDrag = false;
+              frame.addEventListener('pointerdown', (ev) => {
+                startX = ev.clientX;
+                movedDuringDrag = false;
+              });
+              frame.addEventListener('pointermove', (ev) => {
+                if (startX !== null && Math.abs(ev.clientX - startX) >= 14) {
+                  movedDuringDrag = true;
+                }
+              });
+              frame.addEventListener('pointerup', (ev) => {
+                if (startX === null) return;
+                const dx = ev.clientX - startX;
+                startX = null;
+                if (validImages.length > 1 && Math.abs(dx) >= 18) {
+                  updateSlide(dx < 0 ? imgIdx + 1 : imgIdx - 1);
+                  return;
+                }
+                if (!movedDuringDrag) {
+                  openFullSizeLightbox(validImages, imgIdx, String(it.name));
+                }
+              });
+              frame.addEventListener('pointercancel', () => {
+                startX = null;
+                movedDuringDrag = false;
+              });
+
               if (validImages.length > 1) {
                 const navRow = document.createElement('div');
                 navRow.className = 'd-flex align-items-center justify-content-between mt-1 gap-1';
@@ -340,7 +467,7 @@
                 prevBtn.innerHTML = '<i class="bi bi-chevron-left"></i>';
 
                 const counter = document.createElement('span');
-                counter.className = 'text-muted fw-semibold';
+                counter.className = 'text-muted fw-semibold slide-counter';
                 counter.style.fontSize = '10px';
                 counter.textContent = `1/${validImages.length}`;
 
@@ -350,12 +477,6 @@
                 nextBtn.setAttribute('aria-label', 'Siguiente foto');
                 nextBtn.innerHTML = '<i class="bi bi-chevron-right"></i>';
 
-                const updateSlide = (nextIndex) => {
-                  imgIdx = (nextIndex + validImages.length) % validImages.length;
-                  imgEl.src = validImages[imgIdx];
-                  counter.textContent = `${imgIdx + 1}/${validImages.length}`;
-                };
-
                 prevBtn.addEventListener('click', (ev) => {
                   ev.stopPropagation();
                   updateSlide(imgIdx - 1);
@@ -363,24 +484,6 @@
                 nextBtn.addEventListener('click', (ev) => {
                   ev.stopPropagation();
                   updateSlide(imgIdx + 1);
-                });
-
-                let startX = null;
-                frame.addEventListener('pointerdown', (ev) => {
-                  startX = ev.clientX;
-                });
-                frame.addEventListener('pointerup', (ev) => {
-                  if (startX === null) return;
-                  const dx = ev.clientX - startX;
-                  startX = null;
-                  if (Math.abs(dx) >= 18) {
-                    updateSlide(dx < 0 ? imgIdx + 1 : imgIdx - 1);
-                  } else {
-                    updateSlide(imgIdx + 1);
-                  }
-                });
-                frame.addEventListener('pointercancel', () => {
-                  startX = null;
                 });
 
                 navRow.appendChild(prevBtn);
