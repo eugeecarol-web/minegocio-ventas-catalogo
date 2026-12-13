@@ -1,4 +1,4 @@
-v9<!doctype html>
+v10<!doctype html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -323,40 +323,49 @@ v9<!doctype html>
       return a;
     }
 
-    function renderHubView({ campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct = 0 }) {
+    function renderHubView({ hasActiveCampaign = true, campName, naturaUrl, avonUrl, casaUrl, shopParam, waDigits, stockItems, globalDiscountPct = 0 }) {
+      const hasActive = hasActiveCampaign !== false && Boolean(String(campName || '').trim() || isSafeHttpUrl(naturaUrl) || isSafeHttpUrl(avonUrl) || isSafeHttpUrl(casaUrl));
       const subEl = document.getElementById('campaignSubtitle');
       if (subEl) {
-        subEl.textContent = campName
+        subEl.textContent = hasActive && campName
           ? `Campaña ${campName} • Catálogos vigentes, tienda y stock`
-          : 'Catálogos vigentes, tienda y stock disponible';
+          : 'Catálogos, tienda y stock disponible';
       }
 
       const linksBox = document.getElementById('mainLinksList');
       if (linksBox) {
         linksBox.innerHTML = '';
-        if (isSafeHttpUrl(naturaUrl)) {
-          linksBox.appendChild(createLinkRow({
-            href: naturaUrl,
-            iconClass: 'bi bi-flower1 text-danger',
-            title: 'Catálogo Natura',
-            badgeText: campName || 'Vigente'
-          }));
-        }
-        if (isSafeHttpUrl(avonUrl)) {
-          linksBox.appendChild(createLinkRow({
-            href: avonUrl,
-            iconClass: 'bi bi-stars text-danger',
-            title: 'Catálogo Avon',
-            badgeText: campName || 'Vigente'
-          }));
-        }
-        if (isSafeHttpUrl(casaUrl)) {
-          linksBox.appendChild(createLinkRow({
-            href: casaUrl,
-            iconClass: 'bi bi-house-heart',
-            title: 'Catálogo Casa & Estilo',
-            badgeText: campName || 'Vigente'
-          }));
+        if (!hasActive) {
+          const notice = document.createElement('div');
+          notice.className = 'alert alert-warning border mb-2 small fw-semibold';
+          notice.setAttribute('role', 'status');
+          notice.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Pronto estaremos subiendo los links actualizados de la nueva campaña.';
+          linksBox.appendChild(notice);
+        } else {
+          if (isSafeHttpUrl(naturaUrl)) {
+            linksBox.appendChild(createLinkRow({
+              href: naturaUrl,
+              iconClass: 'bi bi-flower1 text-danger',
+              title: 'Catálogo Natura',
+              badgeText: campName || 'Vigente'
+            }));
+          }
+          if (isSafeHttpUrl(avonUrl)) {
+            linksBox.appendChild(createLinkRow({
+              href: avonUrl,
+              iconClass: 'bi bi-stars text-danger',
+              title: 'Catálogo Avon',
+              badgeText: campName || 'Vigente'
+            }));
+          }
+          if (isSafeHttpUrl(casaUrl)) {
+            linksBox.appendChild(createLinkRow({
+              href: casaUrl,
+              iconClass: 'bi bi-house-heart',
+              title: 'Catálogo Casa & Estilo',
+              badgeText: campName || 'Vigente'
+            }));
+          }
         }
 
         const shopHref = isSafeHttpUrl(shopParam) ? shopParam : DEFAULT_SHOP_URL;
@@ -567,10 +576,11 @@ v9<!doctype html>
       const params = new URLSearchParams(window.location.search);
       const shortSlug = (params.get('c') || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '');
       const state = {
-        campName: (params.get('camp') || '').trim(),
-        naturaUrl: (params.get('natura') || '').trim(),
-        avonUrl: (params.get('avon') || '').trim(),
-        casaUrl: (params.get('casa') || '').trim(),
+        hasActiveCampaign: true,
+        campName: '',
+        naturaUrl: '',
+        avonUrl: '',
+        casaUrl: '',
         shopParam: (params.get('shop') || '').trim(),
         waDigits: (params.get('wa') || '').replace(/\D/g, '') || DEFAULT_WA_DIGITS,
         stockItems: [],
@@ -588,10 +598,20 @@ v9<!doctype html>
 
       const applyPayloadObject = (d) => {
         if (!d || typeof d !== 'object') return;
-        if (d.camp !== undefined) state.campName = String(d.camp || '').trim();
-        if (d.natura !== undefined) state.naturaUrl = String(d.natura || '').trim();
-        if (d.avon !== undefined) state.avonUrl = String(d.avon || '').trim();
-        if (d.casa !== undefined) state.casaUrl = String(d.casa || '').trim();
+        if (d.hasActiveCampaign !== undefined) {
+          state.hasActiveCampaign = Boolean(d.hasActiveCampaign);
+        } else if (d.camp !== undefined || d.natura !== undefined || d.avon !== undefined || d.casa !== undefined) {
+          state.hasActiveCampaign = Boolean(
+            String(d.camp || '').trim() ||
+            String(d.natura || '').trim() ||
+            String(d.avon || '').trim() ||
+            String(d.casa || '').trim()
+          );
+        }
+        if (d.camp !== undefined) state.campName = state.hasActiveCampaign ? String(d.camp || '').trim() : '';
+        if (d.natura !== undefined) state.naturaUrl = state.hasActiveCampaign ? String(d.natura || '').trim() : '';
+        if (d.avon !== undefined) state.avonUrl = state.hasActiveCampaign ? String(d.avon || '').trim() : '';
+        if (d.casa !== undefined) state.casaUrl = state.hasActiveCampaign ? String(d.casa || '').trim() : '';
         if (d.shop !== undefined) state.shopParam = String(d.shop || '').trim();
         if (d.wa) state.waDigits = String(d.wa).replace(/\D/g, '') || DEFAULT_WA_DIGITS;
         if (d.discountPct !== undefined) state.globalDiscountPct = Number(d.discountPct) || 0;
@@ -599,7 +619,7 @@ v9<!doctype html>
         renderHubView(state);
       };
 
-      const cached = (shortSlug && loadCached(`public_hub_camp_${shortSlug}`)) || loadCached('public_hub_camp_main');
+      const cached = loadCached('public_hub_camp_main') || (shortSlug && loadCached(`public_hub_camp_${shortSlug}`));
       if (cached) applyPayloadObject(cached);
       else renderHubView(state);
 
@@ -616,7 +636,7 @@ v9<!doctype html>
       try {
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const fs = firebase.firestore();
-        const docId = shortSlug ? `camp_${shortSlug}` : 'main';
+        const docId = 'main';
         const targetRef = fs.collection('public_hub').doc(docId);
 
         targetRef.onSnapshot((doc) => {
