@@ -1,6 +1,4 @@
-
-Icono de HTML
-index-v39
+v40
 <!doctype html>
 <html lang="es">
  <head>
@@ -1583,13 +1581,17 @@ index-v39
       <div class="mb-2">
        <label class="form-label">WhatsApp del Cliente (opcional)</label> <input type="text" id="sellStockClientPhone" class="form-control" placeholder="Ej: 3815000000">
       </div>
-      <div class="row g-2 mb-3">
+      <div class="row g-2 mb-2">
        <div class="col-4">
-        <label class="form-label fw-bold">Cantidad</label> <input type="number" id="sellStockQty" class="form-control" value="1" min="1">
+        <label class="form-label fw-bold">Cantidad</label> <input type="number" id="sellStockQty" class="form-control" value="1" min="1" oninput="updateSellStockTotalPreview()" onchange="updateSellStockTotalPreview()">
        </div>
        <div class="col-8">
-        <label class="form-label fw-bold">Precio Final por Unidad ($)</label> <input type="number" id="sellStockUnitPrice" class="form-control" step="0.01" required>
+        <label class="form-label fw-bold">Precio Final por Unidad ($)</label> <input type="number" id="sellStockUnitPrice" class="form-control" step="0.01" oninput="updateSellStockTotalPreview()" onchange="updateSellStockTotalPreview()" required>
        </div>
+      </div>
+      <div class="p-2 bg-light rounded border d-flex justify-content-between align-items-center mb-3">
+       <span class="small fw-bold text-secondary">Total a pagar por esta venta:</span>
+       <strong id="sellStockTotalPreview" class="fs-5 text-success">$0.00</strong>
       </div>
       <div class="form-check form-switch">
        <input class="form-check-input" type="checkbox" id="sellStockMarkPaid"> <label class="form-check-label fw-semibold" for="sellStockMarkPaid">Marcar como pagado en el momento</label>
@@ -1850,6 +1852,81 @@ index-v39
     </div>
    </div>
   </div>
+  <!-- Modal para Pasar Cantidad Elegida a Consumo Personal -->
+  <div class="modal fade" id="personalStockModal" tabindex="-1">
+   <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+     <div class="modal-header bg-success text-white">
+      <h5 class="modal-title"><i class="bi bi-person-heart me-2"></i>Pasar a Consumo Personal</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <input type="hidden" id="persStockOrderId"> <input type="hidden" id="persStockItemIndex">
+      <div class="p-2 bg-light rounded border mb-3">
+       <div class="small text-muted">Producto seleccionado:</div>
+       <div id="persStockProductLabel" class="fw-bold"></div>
+       <div class="small text-secondary mt-1">
+        Disponibles en stock: <strong id="persStockMaxQty">1</strong>
+       </div>
+      </div>
+      <div class="mb-2">
+       <label class="form-label fw-bold">Cantidad a pasar a Consumo Personal</label>
+       <input type="number" id="persStockQty" class="form-control" value="1" min="1" oninput="updatePersonalStockPreview()" onchange="updatePersonalStockPreview()">
+       <div class="form-text" id="persStockRemainingHint">Quedarán en stock: 0 ud(s).</div>
+      </div>
+      <div class="p-2 bg-light rounded border small d-flex justify-content-between">
+       <span class="text-muted">Costo mayorista asignado:</span>
+       <strong class="text-danger" id="persStockCostPreview">$0.00</strong>
+      </div>
+     </div>
+     <div class="modal-footer bg-light">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button type="button" class="btn btn-success fw-bold" onclick="confirmMoveStockToPersonalUse()"><i class="bi bi-check2-circle me-1"></i> Confirmar Consumo Personal</button>
+     </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- Modal para Repartir Unidades de un Ítem en Distintos Destinos -->
+  <div class="modal fade" id="splitStockModal" tabindex="-1">
+   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h5 class="modal-title"><i class="bi bi-diagram-3 me-2 text-warning"></i>Repartir Unidades por Destino</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <input type="hidden" id="splitStockOrderId"> <input type="hidden" id="splitStockItemIndex">
+      <div class="p-2 bg-light rounded border mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+       <div>
+        <div class="small text-muted">Producto a repartir:</div>
+        <div id="splitStockProductLabel" class="fw-bold"></div>
+       </div>
+       <div class="text-end small">
+        <div>Disponibles en stock: <strong id="splitStockMaxQty">1</strong></div>
+        <div>Asignadas: <strong id="splitAssignedQty" class="text-primary">0</strong> / <strong id="splitTotalQtyLabel">1</strong></div>
+       </div>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+       <span class="fw-bold small text-secondary">Destinos para cada unidad:</span>
+       <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addSplitStockRow()">
+        <i class="bi bi-plus"></i> Agregar Destino
+       </button>
+      </div>
+      <div id="splitStockRowsList" class="vstack gap-2 mb-3"></div>
+      <div class="p-2 bg-light rounded border small d-flex flex-wrap justify-content-between gap-2">
+       <span>Sin asignar (quedan en stock): <strong id="splitRemainingStockQty">0</strong></span>
+       <span>Total ventas a cobrar: <strong class="text-success" id="splitTotalSalePreview">$0.00</strong></span>
+      </div>
+     </div>
+     <div class="modal-footer bg-light">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button type="button" class="btn btn-primary fw-bold" onclick="confirmSplitStockDestinations()"><i class="bi bi-check2-circle me-1"></i> Aplicar Reparto</button>
+     </div>
+    </div>
+   </div>
+  </div>
+
   <!-- Modal para Regalar Artículo desde Stock Propio ($0 a cobrar) -->
   <div class="modal fade" id="giftStockModal" tabindex="-1">
    <div class="modal-dialog modal-dialog-centered">
@@ -7159,6 +7236,9 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                                     <button class="btn btn-sm btn-outline-success fw-semibold" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal">
                                         <i class="bi bi-person-heart me-1"></i> Consumo
                                     </button>
+                                    ${qty > 1 ? `<button class="btn btn-sm btn-outline-dark fw-semibold" onclick="openSplitStockModal('${entry.orderId}', ${entry.itemIndex})" title="Repartir unidades a distintos destinos">
+                                        <i class="bi bi-diagram-3 me-1"></i> Repartir
+                                    </button>` : ''}
                                     <button class="btn btn-sm btn-outline-primary btn-icon-action" onclick="editOrder('${entry.orderId}')" title="Editar producto">
                                         <i class="bi bi-pencil"></i>
                                     </button>
@@ -7200,17 +7280,31 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             }
 
             if (personalTbody) {
-                const sortedPersonal = sortStockRows(personalEntries, 'personal', (entry, col) => {
+                const resolvePersonalEntryCost = (entry) => {
                     const it = entry.item;
                     const qty = parseInt(it.qty, 10) || 1;
                     const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
+                    if (isGiftItem) return 0;
+                    const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
+                    const sourceOrder = orders.find(o => o.id === entry.orderId);
+                    if (isFromKit) {
+                        const kitProrated = Number(it.cost) || (sourceOrder ? getKitComponentAssignedCost(sourceOrder, it) : 0);
+                        if (kitProrated > 0) return kitProrated;
+                    }
+                    if (it.cost !== undefined && it.cost !== null && it.cost !== '' && Number(it.cost) >= 0) {
+                        return Number(it.cost) || 0;
+                    }
                     const unitPrice = Number(it.price);
                     const savedDiscount = Number(it.wholesaleDiscountPct);
                     const wholesaleDiscount = Number.isFinite(savedDiscount) && savedDiscount > 0
                         ? savedDiscount : getWholesaleDiscountForBrand(it.brand || 'Natura');
-                    const calculatedCost = Number.isFinite(unitPrice) && unitPrice > 0
-                        ? unitPrice * (1 - wholesaleDiscount / 100) * qty : null;
-                    const totalCost = isGiftItem ? 0 : (calculatedCost ?? (Number(it.cost) || 0));
+                    return Number.isFinite(unitPrice) && unitPrice > 0
+                        ? unitPrice * (1 - wholesaleDiscount / 100) * qty : 0;
+                };
+                const sortedPersonal = sortStockRows(personalEntries, 'personal', (entry, col) => {
+                    const it = entry.item;
+                    const qty = parseInt(it.qty, 10) || 1;
+                    const totalCost = resolvePersonalEntryCost(entry);
                     if (col === 'brand') return `${it.brand || ''} ${it.code || ''}`;
                     if (col === 'name') return it.name || '';
                     if (col === 'campaign') return entry.campaign || '';
@@ -7226,14 +7320,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                         const qty = parseInt(it.qty, 10) || 1;
                         const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
                         const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
-                        const sourceOrder = orders.find(o => o.id === entry.orderId);
-                        const unitPrice = Number(it.price);
-                        const savedDiscount = Number(it.wholesaleDiscountPct);
-                        const wholesaleDiscount = Number.isFinite(savedDiscount) && savedDiscount > 0
-                            ? savedDiscount : getWholesaleDiscountForBrand(it.brand || 'Natura');
-                        const calculatedCost = Number.isFinite(unitPrice) && unitPrice > 0
-                            ? unitPrice * (1 - wholesaleDiscount / 100) * qty : null;
-                        const totalCost = isGiftItem ? 0 : (calculatedCost ?? ((Number(it.cost) || 0) || (isFromKit && sourceOrder ? getKitComponentAssignedCost(sourceOrder, it) : 0)));
+                        const totalCost = resolvePersonalEntryCost(entry);
                         const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                         const rawCode = String(it.code || '').trim();
                         const giftTag = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
@@ -7300,17 +7387,80 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             return (Number(header.cost) || 0) * weight;
         }
 
-        async function moveStockItemToPersonalUse(orderId, itemIndex) {
+                function getStockItemUnitCost(stockOrder, stockItem) {
+            const availableQty = Math.max(1, parseInt(stockItem?.qty, 10) || 1);
+            const isGiftItem = Boolean(stockItem?.isGift ?? stockItem?.isCompanyGift);
+            if (isGiftItem) return 0;
+            const fromKit = Boolean(stockItem?.fromKitCode) || /^KIT-/i.test(String(stockItem?.code || '').trim());
+            const totalCost = fromKit
+                ? (Number(stockItem?.cost) || getKitComponentAssignedCost(stockOrder, stockItem))
+                : (Number(stockItem?.cost) || 0);
+            return totalCost / availableQty;
+        }
+
+        function moveStockItemToPersonalUse(orderId, itemIndex) {
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
+            const stockItem = stockOrder.items[itemIndex];
+            const maxQty = Math.max(1, parseInt(stockItem.qty, 10) || 1);
+
+            document.getElementById('persStockOrderId').value = orderId;
+            document.getElementById('persStockItemIndex').value = String(itemIndex);
+            document.getElementById('persStockProductLabel').textContent = `[${stockItem.brand || 'Natura'}] ${stockItem.name || 'Producto'}`;
+            document.getElementById('persStockMaxQty').textContent = String(maxQty);
+
+            const qtyInput = document.getElementById('persStockQty');
+            qtyInput.max = String(maxQty);
+            qtyInput.value = '1';
+            updatePersonalStockPreview();
+
+            new bootstrap.Modal(document.getElementById('personalStockModal')).show();
+        }
+
+        function updatePersonalStockPreview() {
+            const orderId = document.getElementById('persStockOrderId')?.value;
+            const itemIndex = parseInt(document.getElementById('persStockItemIndex')?.value, 10);
+            const stockOrder = orders.find(o => o.id === orderId);
+            const stockItem = stockOrder?.items?.[itemIndex];
+            const maxQty = Math.max(1, parseInt(stockItem?.qty, 10) || 1);
+            const chosenQty = Math.max(1, Math.min(maxQty, parseInt(document.getElementById('persStockQty')?.value, 10) || 1));
+            const remaining = Math.max(0, maxQty - chosenQty);
+            const unitCost = getStockItemUnitCost(stockOrder, stockItem);
+            const assignedCost = Number((unitCost * chosenQty).toFixed(2));
+
+            const hintEl = document.getElementById('persStockRemainingHint');
+            if (hintEl) {
+                hintEl.textContent = remaining > 0
+                    ? `Quedarán en stock: ${remaining} ud(s).`
+                    : 'Se pasarán todas las unidades disponibles (0 quedarán en stock).';
+            }
+            const costEl = document.getElementById('persStockCostPreview');
+            if (costEl) costEl.textContent = `$${assignedCost.toFixed(2)}`;
+        }
+
+        async function confirmMoveStockToPersonalUse() {
+            const orderId = document.getElementById('persStockOrderId').value;
+            const itemIndex = parseInt(document.getElementById('persStockItemIndex').value, 10);
             const stockOrder = orders.find(o => o.id === orderId);
             if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
 
-            const updatedItems = [...stockOrder.items];
-            const targetItem = { ...updatedItems[itemIndex] };
+            const targetItem = { ...stockOrder.items[itemIndex] };
+            const availableQty = Math.max(1, parseInt(targetItem.qty, 10) || 1);
+            const moveQty = Math.max(1, parseInt(document.getElementById('persStockQty').value, 10) || 1);
+
+            if (moveQty > availableQty) {
+                showToastMessage(`Solo tenés ${availableQty} unidad(es) disponibles en stock.`, 'warning');
+                return;
+            }
+
             const isGiftItem = Boolean(targetItem.isGift ?? targetItem.isCompanyGift);
-            const qty = Math.max(1, parseInt(targetItem.qty, 10) || 1);
             const unitPts = Math.max(0, Number(targetItem.points) || 0);
+            const unitCost = getStockItemUnitCost(stockOrder, targetItem);
+            const assignedCost = isGiftItem ? 0 : Number((unitCost * moveQty).toFixed(2));
+            const remainingQty = availableQty - moveQty;
             const fromKit = Boolean(targetItem.fromKitCode) || /^KIT-/i.test(String(targetItem.code || '').trim());
-            const assignedCost = fromKit ? (Number(targetItem.cost) || getKitComponentAssignedCost(stockOrder, targetItem)) : (Number(targetItem.cost) || 0);
+
+            const updatedItems = [...stockOrder.items];
             if (fromKit) {
                 const headerIndex = updatedItems.findIndex(i => i.isKitHeaderOnly && isItemLinkedToKit(i, targetItem.kitGroupId, targetItem.fromKitCode));
                 if (headerIndex >= 0) {
@@ -7319,7 +7469,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                         if (String(component.name || '').trim().toLowerCase() !== String(targetItem.name || '').trim().toLowerCase()) {
                             return component;
                         }
-                        let qtyToReassign = qty;
+                        let qtyToReassign = moveQty;
                         const updatedDists = [];
                         (component.distributions || []).forEach(d => {
                             if (d.type === 'stock' && qtyToReassign > 0) {
@@ -7345,22 +7495,22 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                         if (existingPersonalIdx >= 0) {
                             updatedDists[existingPersonalIdx] = {
                                 ...updatedDists[existingPersonalIdx],
-                                qty: (Number(updatedDists[existingPersonalIdx].qty) || 0) + qty,
+                                qty: (Number(updatedDists[existingPersonalIdx].qty) || 0) + moveQty,
                                 cost: Number(((Number(updatedDists[existingPersonalIdx].cost) || 0) + assignedCost).toFixed(2))
                             };
                         } else {
                             updatedDists.push({
                                 type: 'personal',
                                 target: 'Consumo Personal',
-                                qty,
+                                qty: moveQty,
                                 cost: assignedCost
                             });
                         }
 
                         return {
                             ...component,
-                            remainingStockQty: Math.max(0, (Number(component.remainingStockQty) || 0) - qty),
-                            personalQty: (Number(component.personalQty) || 0) + qty,
+                            remainingStockQty: Math.max(0, (Number(component.remainingStockQty) || 0) - moveQty),
+                            personalQty: (Number(component.personalQty) || 0) + moveQty,
                             distributions: updatedDists
                         };
                     });
@@ -7368,17 +7518,35 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                 }
             }
 
-            updatedItems[itemIndex] = {
+            const personalLineItem = {
                 ...targetItem,
                 isOwnStock: false,
                 isPersonalUse: true,
-                cost: isGiftItem ? 0 : assignedCost,
-                totalPoints: Number(targetItem.totalPoints ?? (unitPts * qty)) || 0,
+                qty: moveQty,
+                cost: assignedCost,
+                totalPoints: unitPts * moveQty,
                 finalClientPrice: 0,
                 profit: 0
             };
 
-            const isAllStock = updatedItems.every(i => i.isOwnStock);
+            if (remainingQty > 0) {
+                const remainingCost = isGiftItem ? 0 : Number((unitCost * remainingQty).toFixed(2));
+                updatedItems[itemIndex] = {
+                    ...targetItem,
+                    isOwnStock: true,
+                    isPersonalUse: false,
+                    qty: remainingQty,
+                    cost: remainingCost,
+                    totalPoints: unitPts * remainingQty,
+                    finalClientPrice: 0,
+                    profit: 0
+                };
+                updatedItems.splice(itemIndex + 1, 0, personalLineItem);
+            } else {
+                updatedItems[itemIndex] = personalLineItem;
+            }
+
+            const isAllStock = updatedItems.every(i => i.isOwnStock || i.isKitHeaderOnly);
             const isAllPersonalUse = updatedItems.every(i => i.isPersonalUse);
             const updatedTotal = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.finalClientPrice) || 0)), 0);
             const updatedProfit = updatedItems.reduce((a, i) => a + ((i.isOwnStock || i.isPersonalUse || i.isKitHeaderOnly) ? 0 : (Number(i.profit) || 0)), 0);
@@ -7410,7 +7578,342 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                 renderOwnStock();
                 renderModule5Dashboard();
             }
-            showToastMessage('¡Producto pasado a Consumo Personal!');
+            const modalEl = document.getElementById('personalStockModal');
+            const bsModal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+            if (bsModal) bsModal.hide();
+            showToastMessage(`¡${moveQty} ud(s). pasada(s) a Consumo Personal!`);
+        }
+
+        function openSplitStockModal(orderId, itemIndex) {
+            const o = orders.find(item => item.id === orderId);
+            if (!o || !Array.isArray(o.items) || !o.items[itemIndex]) return;
+            const it = o.items[itemIndex];
+            const maxQty = Math.max(1, parseInt(it.qty, 10) || 1);
+
+            document.getElementById('splitStockOrderId').value = orderId;
+            document.getElementById('splitStockItemIndex').value = String(itemIndex);
+            document.getElementById('splitStockProductLabel').textContent = `[${it.brand || 'Natura'}] ${it.name || 'Producto'}`;
+            document.getElementById('splitStockMaxQty').textContent = String(maxQty);
+            document.getElementById('splitTotalQtyLabel').textContent = String(maxQty);
+
+            const listEl = document.getElementById('splitStockRowsList');
+            listEl.innerHTML = '';
+            addSplitStockRow({ qty: 1, dest: 'client', price: Number(it.price) || 0 });
+            if (maxQty > 1) {
+                addSplitStockRow({ qty: maxQty - 1, dest: 'personal', price: Number(it.price) || 0 });
+            }
+            recalcSplitStockPreview();
+            new bootstrap.Modal(document.getElementById('splitStockModal')).show();
+        }
+
+        function addSplitStockRow(preset = {}) {
+            const listEl = document.getElementById('splitStockRowsList');
+            if (!listEl) return;
+            const destType = preset.dest || 'client';
+            const row = document.createElement('div');
+            row.className = 'p-2 bg-light rounded border split-dest-row';
+            row.innerHTML = `
+                <div class="row g-2 align-items-center">
+                    <div class="col-4 col-md-2">
+                        <input type="number" class="form-control form-control-sm split-qty" min="1" value="${preset.qty || 1}" oninput="recalcSplitStockPreview()">
+                    </div>
+                    <div class="col-8 col-md-4">
+                        <select class="form-select form-select-sm split-dest" onchange="toggleSplitDestRowFields(this); recalcSplitStockPreview();">
+                            <option value="client" ${destType === 'client' ? 'selected' : ''}>👤 Vender a Cliente</option>
+                            <option value="gift" ${destType === 'gift' ? 'selected' : ''}>🎁 Regalar ($0)</option>
+                            <option value="personal" ${destType === 'personal' ? 'selected' : ''}>🙋‍♀️ Consumo Personal</option>
+                        </select>
+                    </div>
+                    <div class="col-10 col-md-4 split-sale-wrap ${destType === 'client' ? '' : 'd-none'}">
+                        <input type="number" class="form-control form-control-sm split-price" step="0.01" placeholder="$ Precio c/u" value="${preset.price || ''}" oninput="recalcSplitStockPreview()">
+                    </div>
+                    <div class="col-2 col-md-2 text-end">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('.split-dest-row').remove(); recalcSplitStockPreview();" title="Quitar">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="row g-2 mt-1 split-client-extra ${destType === 'client' ? '' : 'd-none'}">
+                    <div class="col-8">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm split-client-name" placeholder="Nombre del cliente..." value="${escapeHtml(preset.clientName || '')}">
+                    </div>
+                    <div class="col-4">
+                        <div class="form-check form-switch pt-1 mb-0">
+                            <input class="form-check-input split-client-paid" type="checkbox" ${preset.markPaid ? 'checked' : ''}>
+                            <label class="form-check-label small">Cobrado</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-2 mt-1 split-gift-extra ${destType === 'gift' ? '' : 'd-none'}">
+                    <div class="col-12">
+                        <input type="text" list="savedClientsDatalist" class="form-control form-control-sm split-gift-recipient" placeholder="¿A quién se lo regalás? (opcional)" value="${escapeHtml(preset.recipientName || '')}">
+                    </div>
+                </div>
+            `;
+            listEl.appendChild(row);
+            recalcSplitStockPreview();
+        }
+
+        function toggleSplitDestRowFields(selEl) {
+            const row = selEl.closest('.split-dest-row');
+            if (!row) return;
+            const v = selEl.value;
+            row.querySelector('.split-sale-wrap')?.classList.toggle('d-none', v !== 'client');
+            row.querySelector('.split-client-extra')?.classList.toggle('d-none', v !== 'client');
+            row.querySelector('.split-gift-extra')?.classList.toggle('d-none', v !== 'gift');
+        }
+
+        function recalcSplitStockPreview() {
+            const orderId = document.getElementById('splitStockOrderId')?.value;
+            const itemIndex = parseInt(document.getElementById('splitStockItemIndex')?.value, 10);
+            const stockOrder = orders.find(o => o.id === orderId);
+            const maxQty = Math.max(1, parseInt(stockOrder?.items?.[itemIndex]?.qty, 10) || 1);
+
+            let assigned = 0;
+            let totalSale = 0;
+            document.querySelectorAll('#splitStockRowsList .split-dest-row').forEach(r => {
+                const q = Math.max(0, parseInt(r.querySelector('.split-qty')?.value, 10) || 0);
+                const dest = r.querySelector('.split-dest')?.value || 'client';
+                const p = Math.max(0, parseFloat(r.querySelector('.split-price')?.value) || 0);
+                assigned += q;
+                if (dest === 'client') totalSale += q * p;
+            });
+
+            const assignedEl = document.getElementById('splitAssignedQty');
+            if (assignedEl) {
+                assignedEl.textContent = String(assigned);
+                assignedEl.className = assigned > maxQty ? 'text-danger fw-bold' : 'text-primary fw-bold';
+            }
+            const remEl = document.getElementById('splitRemainingStockQty');
+            if (remEl) remEl.textContent = String(Math.max(0, maxQty - assigned));
+            const saleEl = document.getElementById('splitTotalSalePreview');
+            if (saleEl) saleEl.textContent = `$${totalSale.toFixed(2)}`;
+        }
+
+        async function confirmSplitStockDestinations() {
+            const orderId = document.getElementById('splitStockOrderId').value;
+            const itemIndex = parseInt(document.getElementById('splitStockItemIndex').value, 10);
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
+
+            const stockItem = { ...stockOrder.items[itemIndex] };
+            const availableQty = Math.max(1, parseInt(stockItem.qty, 10) || 1);
+            const rowEls = Array.from(document.querySelectorAll('#splitStockRowsList .split-dest-row'));
+
+            const parts = rowEls.map(r => ({
+                qty: Math.max(0, parseInt(r.querySelector('.split-qty')?.value, 10) || 0),
+                dest: r.querySelector('.split-dest')?.value || 'client',
+                unitPrice: Math.max(0, parseFloat(r.querySelector('.split-price')?.value) || 0),
+                clientName: r.querySelector('.split-client-name')?.value.trim() || '',
+                markPaid: Boolean(r.querySelector('.split-client-paid')?.checked),
+                recipientName: r.querySelector('.split-gift-recipient')?.value.trim() || ''
+            })).filter(p => p.qty > 0);
+
+            const sumAssigned = parts.reduce((s, p) => s + p.qty, 0);
+            if (parts.length === 0 || sumAssigned > availableQty) {
+                showToastMessage(`Revisá las cantidades: no podés superar las ${availableQty} unidad(es) disponibles.`, 'warning');
+                return;
+            }
+            const missingClient = parts.find(p => p.dest === 'client' && (!p.clientName || p.unitPrice <= 0));
+            if (missingClient) {
+                showToastMessage('Completá nombre del cliente y precio unitario en las filas de venta.', 'warning');
+                return;
+            }
+
+            const isGiftOriginal = Boolean(stockItem.isGift ?? stockItem.isCompanyGift);
+            const unitCost = getStockItemUnitCost(stockOrder, stockItem);
+            const remainingQty = availableQty - sumAssigned;
+            const updatedItems = [...stockOrder.items];
+
+            if (remainingQty > 0) {
+                updatedItems[itemIndex] = {
+                    ...stockItem,
+                    isOwnStock: true,
+                    isPersonalUse: false,
+                    qty: remainingQty,
+                    cost: isGiftOriginal ? 0 : Number((unitCost * remainingQty).toFixed(2)),
+                    totalPoints: (Number(stockItem.points) || 0) * remainingQty,
+                    finalClientPrice: 0,
+                    profit: 0
+                };
+            } else {
+                updatedItems.splice(itemIndex, 1);
+            }
+
+            const personalToInsert = [];
+            for (const p of parts) {
+                if (p.dest === 'personal') {
+                    personalToInsert.push({
+                        ...stockItem,
+                        isOwnStock: false,
+                        isPersonalUse: true,
+                        qty: p.qty,
+                        cost: isGiftOriginal ? 0 : Number((unitCost * p.qty).toFixed(2)),
+                        totalPoints: (Number(stockItem.points) || 0) * p.qty,
+                        finalClientPrice: 0,
+                        profit: 0
+                    });
+                } else if (p.dest === 'gift') {
+                    if (p.recipientName) {
+                        rememberClientEntry(p.recipientName, '');
+                        rebuildAutocompleteLists();
+                    }
+                    const giftDoc = {
+                        campaign: stockOrder.campaign,
+                        clientName: p.recipientName || 'Regalo Entregado',
+                        clientPhone: '',
+                        isGiftDelivery: true,
+                        fromOwnStock: true,
+                        items: [{
+                            isOwnStock: false,
+                            isPersonalUse: false,
+                            fromOwnStock: true,
+                            isGift: true,
+                            brand: stockItem.brand || 'Natura',
+                            code: stockItem.code || '',
+                            page: stockItem.page || '',
+                            name: stockItem.name,
+                            qty: p.qty,
+                            points: 0,
+                            totalPoints: 0,
+                            price: Number(stockItem.price) || 0,
+                            clientDiscountPct: 0,
+                            wholesaleDiscountPct: 100,
+                            finalClientPrice: 0,
+                            profit: 0,
+                            cost: 0
+                        }],
+                        isPureOwnStock: false,
+                        total: 0,
+                        totalProfit: 0,
+                        totalCost: 0,
+                        totalPoints: 0,
+                        paidAmount: 0,
+                        paymentStatus: 'Regalo',
+                        lastPaymentMethod: 'Regalo ($0)'
+                    };
+                    if (db) {
+                        await db.collection('orders').add({ ...giftDoc, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+                    } else {
+                        orders.unshift(normalizeOrderData({ id: 'local-split-gift-' + Date.now() + Math.random(), ...giftDoc }));
+                    }
+                } else if (p.dest === 'client') {
+                    rememberClientEntry(p.clientName, '');
+                    rebuildAutocompleteLists();
+                    const saleTotal = Number((p.unitPrice * p.qty).toFixed(2));
+                    const saleCost = isGiftOriginal ? 0 : Number((unitCost * p.qty).toFixed(2));
+                    const { netProfit } = computeSaleProfitAndMargin(saleTotal, saleCost);
+                    const soldIt = {
+                        isOwnStock: false,
+                        isPersonalUse: false,
+                        fromOwnStock: true,
+                        isGift: isGiftOriginal,
+                        brand: stockItem.brand || 'Natura',
+                        code: stockItem.code || '',
+                        page: stockItem.page || '',
+                        name: stockItem.name,
+                        qty: p.qty,
+                        points: 0,
+                        totalPoints: 0,
+                        price: p.unitPrice,
+                        unitCost,
+                        clientDiscountPct: 0,
+                        wholesaleDiscountPct: stockItem.wholesaleDiscountPct || getWholesaleDiscountForBrand(stockItem.brand),
+                        finalClientPrice: saleTotal,
+                        cost: saleCost,
+                        profit: netProfit
+                    };
+                    const existingCli = orders.map(normalizeOrderData).find(o =>
+                        !o.isPureOwnStock && !o.isPurePersonalUse && !o.isGiftDelivery &&
+                        o.campaign === stockOrder.campaign &&
+                        String(o.clientName || '').trim().toLowerCase() === p.clientName.toLowerCase()
+                    );
+                    if (existingCli) {
+                        const mergedItems = [...(existingCli.items || []), soldIt];
+                        const mergedTotal = Number(((Number(existingCli.total) || 0) + saleTotal).toFixed(2));
+                        const mergedPaid = Number(((Number(existingCli.paidAmount) || 0) + (p.markPaid ? saleTotal : 0)).toFixed(2));
+                        const mergedCost = Number(((Number(existingCli.totalCost) || 0) + saleCost).toFixed(2));
+                        const mergedProfit = Number(((Number(existingCli.totalProfit) || 0) + netProfit).toFixed(2));
+                        const upd = {
+                            items: mergedItems,
+                            total: mergedTotal,
+                            totalCost: mergedCost,
+                            totalProfit: mergedProfit,
+                            paidAmount: mergedPaid,
+                            paymentStatus: mergedPaid >= mergedTotal && mergedTotal > 0 ? 'Pagado' : (mergedPaid > 0 ? 'Parcial' : 'Pendiente')
+                        };
+                        if (db) await db.collection('orders').doc(existingCli.id).update(upd);
+                        else {
+                            const idx = orders.findIndex(x => x.id === existingCli.id);
+                            if (idx >= 0) orders[idx] = normalizeOrderData({ ...orders[idx], ...upd });
+                        }
+                    } else {
+                        const newCliOrder = {
+                            campaign: stockOrder.campaign,
+                            clientName: p.clientName,
+                            clientPhone: '',
+                            items: [soldIt],
+                            isPureOwnStock: false,
+                            isPurePersonalUse: false,
+                            fromOwnStock: true,
+                            total: saleTotal,
+                            totalProfit: netProfit,
+                            totalCost: saleCost,
+                            totalPoints: 0,
+                            paidAmount: p.markPaid ? saleTotal : 0,
+                            paymentStatus: p.markPaid ? 'Pagado' : 'Pendiente',
+                            lastPaymentMethod: p.markPaid ? 'Efectivo' : '-',
+                            paymentHistory: p.markPaid ? [{ date: new Date().toISOString(), amount: saleTotal, method: 'Efectivo' }] : []
+                        };
+                        if (db) {
+                            await db.collection('orders').add({ ...newCliOrder, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+                        } else {
+                            orders.unshift(normalizeOrderData({ id: 'local-split-cli-' + Date.now() + Math.random(), ...newCliOrder }));
+                        }
+                    }
+                }
+            }
+
+            if (personalToInsert.length > 0) {
+                updatedItems.splice(remainingQty > 0 ? itemIndex + 1 : itemIndex, 0, ...personalToInsert);
+            }
+
+            const totals = recalculateOrderTotals(updatedItems);
+            const stockPayload = {
+                items: updatedItems,
+                isPureOwnStock: totals.isAllStock,
+                isPurePersonalUse: totals.isAllPersonalUse,
+                total: totals.total,
+                totalProfit: totals.totalProfit,
+                totalCost: totals.totalCost,
+                totalPoints: totals.totalPoints
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update(stockPayload);
+            } else {
+                const idx = orders.findIndex(o => o.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...stockOrder, ...stockPayload });
+                renderCampaigns();
+                renderCollections();
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+
+            const modalEl = document.getElementById('splitStockModal');
+            const bsModal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+            if (bsModal) bsModal.hide();
+            showToastMessage(`¡Reparto de ${sumAssigned} unidad(es) aplicado con éxito!`);
+        }
+
+        function updateSellStockTotalPreview() {
+            const qtyEl = document.getElementById('sellStockQty');
+            const priceEl = document.getElementById('sellStockUnitPrice');
+            const outEl = document.getElementById('sellStockTotalPreview');
+            if (!outEl) return;
+            const q = Math.max(1, parseInt(qtyEl?.value, 10) || 1);
+            const uPrice = Math.max(0, parseFloat(priceEl?.value) || 0);
+            outEl.textContent = `$${(q * uPrice).toFixed(2)}`;
         }
 
         function openSellStockModal(orderId, itemIndex) {
@@ -7428,10 +7931,11 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
 
             const qtyInput = document.getElementById('sellStockQty');
             qtyInput.max = String(maxQty);
-            qtyInput.value = '1';
+            qtyInput.value = maxQty > 1 ? String(maxQty) : '1';
 
             document.getElementById('sellStockUnitPrice').value = Number(it.price) || '';
             document.getElementById('sellStockMarkPaid').checked = false;
+            updateSellStockTotalPreview();
 
             new bootstrap.Modal(document.getElementById('sellStockModal')).show();
         }
