@@ -1,4 +1,4 @@
-v46
+v48
 <!doctype html>
 <html lang="es">
  <head>
@@ -1051,7 +1051,12 @@ v46
        <h4 class="mb-0 fw-bold">📦 Mi Stock Propio</h4>
        <small class="text-muted">Tocá el título de cada bloque para desplegarlo y hacé clic en las columnas para ordenar.</small>
       </div>
-      <div class="d-flex flex-wrap gap-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+       <div class="d-inline-flex align-items-center gap-1 bg-white border rounded-3 px-2 py-1 shadow-sm" title="Descuento general modificable aplicado a todos los productos en stock">
+        <label for="stockGeneralDiscountInput" class="small fw-bold text-secondary mb-0 text-nowrap"><i class="bi bi-percent text-danger me-1"></i>Desc. Stock:</label>
+        <input type="number" id="stockGeneralDiscountInput" class="form-control form-control-sm border-0 p-0 fw-bold text-danger text-end" style="width: 48px; box-shadow: none;" value="0" min="0" max="95" step="1" oninput="updateStockGeneralDiscount(this.value)" onchange="updateStockGeneralDiscount(this.value)">
+        <span class="small fw-bold text-secondary">%</span>
+       </div>
        <button class="btn btn-outline-dark btn-sm fw-bold" onclick="openUnpackKitModal()"> <i class="bi bi-boxes me-1"></i> Desarmar Kit </button> <button class="btn btn-primary btn-sm fw-bold" onclick="goToQuickStockLoad()"> <i class="bi bi-plus-circle me-1"></i> Cargar a Stock </button>
       </div>
      </div>
@@ -1348,6 +1353,34 @@ v46
         </div>
        </div>
       </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <!-- Modal para Gestionar Imágenes de un Producto en Stock -->
+  <div class="modal fade" id="stockImagesModal" tabindex="-1">
+   <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h5 class="modal-title"><i class="bi bi-images me-2 text-warning"></i>Imágenes del Producto en Stock</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-4">
+      <input type="hidden" id="imgModalOrderId"> <input type="hidden" id="imgModalItemIndex">
+      <div class="p-2 bg-light rounded border mb-3">
+       <div class="small text-muted">Producto:</div>
+       <div id="imgModalProductLabel" class="fw-bold">-</div>
+      </div>
+      <div class="mb-2">
+       <label for="stockImageUrlInput" class="form-label fw-bold small">URL de imagen (una o varias separadas por coma o salto de línea)</label>
+       <textarea id="stockImageUrlInput" class="form-control form-control-sm" rows="3" placeholder="https://.../foto1.jpg&#10;https://.../foto2.jpg"></textarea>
+       <div class="form-text">La primera imagen será la principal y el cliente podrá desplazarse si cargás más de una.</div>
+      </div>
+      <div id="stockImagesPreviewList" class="d-flex flex-wrap gap-2 mt-3"></div>
+     </div>
+     <div class="modal-footer bg-light">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button type="button" class="btn btn-success fw-bold" onclick="saveStockItemImages()"><i class="bi bi-check2-circle me-1"></i> Guardar Imágenes</button>
      </div>
     </div>
    </div>
@@ -2367,6 +2400,8 @@ function showToastMessage(msg, type = 'success') {
         document.addEventListener('DOMContentLoaded', () => {
             const tierSelect = document.getElementById('globalRevellerTier');
             if (tierSelect) tierSelect.value = currentRevellerDiscount;
+            const stockDiscInp = document.getElementById('stockGeneralDiscountInput');
+            if (stockDiscInp) stockDiscInp.value = String(stockGeneralDiscountPct);
             loadLocalCaches();
             rebuildAutocompleteLists();
             renderCampaigns();
@@ -6170,51 +6205,55 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 (ord.items || []).forEach(it => {
                     const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
                     if (!it?.isOwnStock || qty <= 0) return;
-                    const price = Number(it?.price) || 0;
+                    const price = getDiscountedStockPrice(Number(it?.price) || 0);
+                    const imgs = Array.isArray(it?.images) ? it.images.slice(0, 6) : (it?.image ? [it.image] : []);
                     availableForSalePayload.push({
                         brand: String(it?.brand || 'Natura'),
                         code: String(it?.code || ''),
                         name: String(it?.name || '').trim(),
                         qty,
-                        price
+                        price,
+                        discountPct: stockGeneralDiscountPct,
+                        images: imgs
                     });
                 });
             });
 
-            // Intentamos publicar enlaces y stock disponible en un documento público para mantener el QR corto y fácil de escanear
+            const campSlug = String(o.campaign || 'main')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_|_$/g, '') || 'main';
+
+            const hubPayload = {
+                updatedAt: Date.now(),
+                camp: String(o.campaign || ''),
+                natura: String(campObj?.linkNatura || '').trim(),
+                avon: String(campObj?.linkAvon || '').trim(),
+                casa: String(campObj?.linkCasa || '').trim(),
+                shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
+                wa: '5493815193109',
+                stock: availableForSalePayload
+            };
+
+            try {
+                localStorage.setItem(`public_hub_camp_${campSlug}`, JSON.stringify(hubPayload));
+            } catch (_) {}
+
             if (db && auth?.currentUser) {
                 try {
-                    db.collection('public_hub').doc('main').set({
-                        updatedAt: Date.now(),
-                        camp: String(o.campaign || ''),
-                        natura: String(campObj?.linkNatura || '').trim(),
-                        avon: String(campObj?.linkAvon || '').trim(),
-                        casa: String(campObj?.linkCasa || '').trim(),
-                        shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
-                        wa: '5493815193109',
-                        stock: availableForSalePayload
-                    }, { merge: true }).catch(() => {});
+                    db.collection('public_hub').doc('main').set(hubPayload, { merge: true }).catch(() => {});
+                    db.collection('public_hub').doc(`camp_${campSlug}`).set(hubPayload, { merge: true }).catch(() => {});
                 } catch (_) {}
-            }
-
-            const hubParams = new URLSearchParams();
-            if (o.campaign) hubParams.set('camp', String(o.campaign));
-            if (campObj?.linkNatura && String(campObj.linkNatura).trim().length <= 180) {
-                hubParams.set('natura', String(campObj.linkNatura).trim());
-            }
-            if (campObj?.linkAvon && String(campObj.linkAvon).trim().length <= 180) {
-                hubParams.set('avon', String(campObj.linkAvon).trim());
-            }
-            if (campObj?.linkCasa && String(campObj.linkCasa).trim().length <= 180) {
-                hubParams.set('casa', String(campObj.linkCasa).trim());
             }
 
             const baseHref = String(window.location.href || '').split('#')[0].split('?')[0];
             const enlacesBaseUrl = baseHref.includes('/')
                 ? `${baseHref.slice(0, baseHref.lastIndexOf('/') + 1)}enlaces.html`
                 : 'enlaces.html';
-            const qs = hubParams.toString();
-            const qrTargetUrl = qs ? `${enlacesBaseUrl}?${qs}` : enlacesBaseUrl;
+            const qrTargetUrl = o.campaign
+                ? `${enlacesBaseUrl}?c=${encodeURIComponent(campSlug)}`
+                : enlacesBaseUrl;
             const qrEl = document.getElementById('ticketQrImg');
             if (qrEl) {
                 qrEl.crossOrigin = 'anonymous';
@@ -7099,6 +7138,121 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             });
         }
 
+        const LOCAL_STOCK_GENERAL_DISCOUNT_KEY = 'catalogo_stock_general_discount_v1';
+        let stockGeneralDiscountPct = Math.max(0, Math.min(95, parseFloat(localStorage.getItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY)) || 0));
+
+        function getDiscountedStockPrice(basePrice) {
+            const p = Math.max(0, Number(basePrice) || 0);
+            const disc = Math.max(0, Math.min(95, Number(stockGeneralDiscountPct) || 0));
+            return Number((p * (1 - (disc / 100))).toFixed(2));
+        }
+
+        function updateStockGeneralDiscount(val) {
+            const parsed = parseFloat(val);
+            stockGeneralDiscountPct = Number.isFinite(parsed) ? Math.max(0, Math.min(95, parsed)) : 0;
+            try {
+                localStorage.setItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY, String(stockGeneralDiscountPct));
+            } catch (_) {}
+            const inp = document.getElementById('stockGeneralDiscountInput');
+            if (inp && String(inp.value) !== String(stockGeneralDiscountPct)) {
+                inp.value = String(stockGeneralDiscountPct);
+            }
+            renderOwnStock();
+        }
+
+        function openStockImagesModal(orderId, itemIndex) {
+            const o = orders.find(ord => ord.id === orderId);
+            const it = o?.items?.[itemIndex];
+            if (!o || !it) return;
+            document.getElementById('imgModalOrderId').value = orderId;
+            document.getElementById('imgModalItemIndex').value = String(itemIndex);
+            document.getElementById('imgModalProductLabel').textContent = `[${it.brand || 'Natura'}] ${it.name || 'Producto'}`;
+            const imgs = Array.isArray(it.images) ? it.images : (it.image ? [it.image] : []);
+            const ta = document.getElementById('stockImageUrlInput');
+            if (ta) {
+                ta.value = imgs.join('\n');
+                ta.oninput = () => renderStockImagesPreview(ta.value);
+            }
+            renderStockImagesPreview(imgs.join('\n'));
+            new bootstrap.Modal(document.getElementById('stockImagesModal')).show();
+        }
+
+        function parseStockImageUrls(rawUrls) {
+            return String(rawUrls || '')
+                .split(/[\n,]+/)
+                .map(u => u.trim())
+                .filter(u => {
+                    try {
+                        const parsed = new URL(u);
+                        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+                    } catch (_) {
+                        return false;
+                    }
+                });
+        }
+
+        function renderStockImagesPreview(rawUrls) {
+            const box = document.getElementById('stockImagesPreviewList');
+            if (!box) return;
+            const urls = parseStockImageUrls(rawUrls);
+            box.innerHTML = '';
+            if (!urls.length) {
+                const hint = document.createElement('div');
+                hint.className = 'small text-muted';
+                hint.textContent = 'Sin imágenes cargadas todavía.';
+                box.appendChild(hint);
+                return;
+            }
+            urls.forEach((u, i) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'position-relative border rounded p-1 bg-white';
+                wrap.style.width = '76px';
+                wrap.style.height = '76px';
+                const img = document.createElement('img');
+                img.src = u;
+                img.alt = `Foto ${i + 1}`;
+                img.className = 'w-100 h-100 rounded';
+                img.style.objectFit = 'cover';
+                const badge = document.createElement('span');
+                badge.className = 'badge bg-dark position-absolute top-0 start-0 m-1';
+                badge.style.fontSize = '9px';
+                badge.textContent = i === 0 ? 'Portada' : `#${i + 1}`;
+                wrap.appendChild(img);
+                wrap.appendChild(badge);
+                box.appendChild(wrap);
+            });
+        }
+
+        async function saveStockItemImages() {
+            const orderId = document.getElementById('imgModalOrderId')?.value;
+            const itemIndex = parseInt(document.getElementById('imgModalItemIndex')?.value, 10);
+            const rawUrls = document.getElementById('stockImageUrlInput')?.value || '';
+            const images = parseStockImageUrls(rawUrls);
+
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
+
+            const updatedItems = [...stockOrder.items];
+            updatedItems[itemIndex] = {
+                ...updatedItems[itemIndex],
+                images,
+                image: images[0] || ''
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update({ items: updatedItems });
+            } else {
+                const idx = orders.findIndex(o => o.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...stockOrder, items: updatedItems });
+                renderOwnStock();
+            }
+
+            const modalEl = document.getElementById('stockImagesModal');
+            const bsModal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+            if (bsModal) bsModal.hide();
+            showToastMessage(images.length ? `¡${images.length} imagen(es) guardada(s) para el producto!` : 'Imágenes quitadas del producto.');
+        }
+
         function renderOwnStock() {
             const tbody = document.getElementById('ownStockTable');
             const personalTbody = document.getElementById('personalUseStockTable');
@@ -7275,13 +7429,18 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                     const isReady = it.isReadyForImmediateDelivery !== false;
                     const resolvedCostTotal = isGiftItem ? 0 : ((Number(it.cost) || 0) || (isFromKit ? getKitComponentAssignedCost(orders.find(ord => ord.id === entry.orderId) || {}, it) : 0));
                     const unitCost = isGiftItem ? 0 : (resolvedCostTotal / qty);
-                    const suggestedPrice = Number(it.price) || 0;
+                    const baseSuggestedPrice = Number(it.price) || 0;
+                    const suggestedPrice = getDiscountedStockPrice(baseSuggestedPrice);
+                    const imgsList = Array.isArray(it.images) ? it.images : (it.image ? [it.image] : []);
                     const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                     const rawCode = String(it.code || '').trim();
                     const skuLabel = it.fromKitCode
                         ? `Kit ${it.fromKitCode}`
                         : (rawCode && !/^KIT-/i.test(rawCode) ? `SKU: ${rawCode}` : 'S/C');
                     const giftBadge = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
+                    const priceHtml = stockGeneralDiscountPct > 0
+                        ? `<div class="text-muted text-decoration-line-through small">$${baseSuggestedPrice.toFixed(2)}</div><div class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u <span class="badge bg-danger">-${stockGeneralDiscountPct}%</span></div>`
+                        : `<span class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</span>`;
 
                     return `
                         <tr>
@@ -7289,7 +7448,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                                 <span class="badge ${brandBadge}">${escapeHtml(it.brand || 'Natura')}</span>
                                 <div class="small fw-bold text-secondary mt-1">${escapeHtml(skuLabel)}</div>
                             </td>
-                            <td class="fw-bold">${escapeHtml(it.name)}${giftBadge}</td>
+                            <td class="fw-bold">${escapeHtml(it.name)}${giftBadge}${imgsList.length ? ` <span class="badge bg-light text-dark border ms-1"><i class="bi bi-images me-1"></i>${imgsList.length}</span>` : ''}</td>
                             <td><span class="badge bg-light text-dark border">${escapeHtml(entry.campaign)}</span></td>
                             <td class="text-center">
                                 <div class="form-check form-switch d-inline-flex align-items-center justify-content-center gap-2 m-0">
@@ -7299,7 +7458,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                             </td>
                             <td class="text-center"><span class="badge bg-dark fs-6">${qty}</span></td>
                             <td class="${isGiftItem ? 'text-success' : 'text-danger'} fw-semibold">$${unitCost.toFixed(2)} c/u${isFromKit ? ' <span class="badge bg-light text-secondary border">Kit</span>' : ''}</td>
-                            <td class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</td>
+                            <td>${priceHtml}</td>
                             <td class="text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
                                     <button class="btn btn-sm btn-success fw-bold" onclick="openSellStockModal('${entry.orderId}', ${entry.itemIndex})">
@@ -7311,7 +7470,9 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                                     <button class="btn btn-sm btn-outline-success fw-semibold" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal">
                                         <i class="bi bi-person-heart me-1"></i> Consumo
                                     </button>
-                                    
+                                    <button class="btn btn-sm btn-outline-dark btn-icon-action" onclick="openStockImagesModal('${entry.orderId}', ${entry.itemIndex})" title="Imágenes del producto">
+                                        <i class="bi bi-images"></i>
+                                    </button>
                                     <button class="btn btn-sm btn-outline-primary btn-icon-action" onclick="editOrder('${entry.orderId}')" title="Editar producto">
                                         <i class="bi bi-pencil"></i>
                                     </button>
