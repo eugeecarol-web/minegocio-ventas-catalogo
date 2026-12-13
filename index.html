@@ -1,4 +1,4 @@
-v42
+v43
 <!doctype html>
 <html lang="es">
  <head>
@@ -4495,7 +4495,8 @@ function showToastMessage(msg, type = 'success') {
                     const isOwnStock = Boolean(it.isOwnStock);
                     const isPersonalUse = Boolean(it.isPersonalUse);
                     const unitSaleRef = Number(it.price) || 0;
-                    const itemCost = isGift ? 0 : ((Number(it.cost) || 0) || (isPersonalUse && it.fromKitCode ? getKitComponentAssignedCost(o, it) : 0));
+                    const isKitCompDash = Boolean(it.fromKitCode || it.fromKitSale || /^KIT-/i.test(String(it.code || '').trim()));
+                    const itemCost = isGift ? 0 : (isKitCompDash ? resolveKitItemProratedCost(it, o) : (Number(it.cost) || 0));
                     const itemPts = Number(it.totalPoints ?? ((Number(it.points) || 0) * qty)) || 0;
 
                     if (isGift && !it.isKitHeaderOnly && !it.isCampaignSample) {
@@ -7279,11 +7280,10 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                     const qty = parseInt(it.qty, 10) || 1;
                     const isGiftItem = Boolean(it.isGift ?? it.isCompanyGift);
                     if (isGiftItem) return 0;
-                    const isFromKit = Boolean(it.fromKitCode) || /^KIT-/i.test(String(it.code || '').trim());
+                    const isFromKit = Boolean(it.fromKitCode || it.fromKitSale) || /^KIT-/i.test(String(it.code || '').trim());
                     const sourceOrder = orders.find(o => o.id === entry.orderId);
                     if (isFromKit) {
-                        const kitProrated = Number(it.cost) || (sourceOrder ? getKitComponentAssignedCost(sourceOrder, it) : 0);
-                        if (kitProrated > 0) return kitProrated;
+                        return resolveKitItemProratedCost(it, sourceOrder);
                     }
                     if (it.cost !== undefined && it.cost !== null && it.cost !== '' && Number(it.cost) >= 0) {
                         return Number(it.cost) || 0;
