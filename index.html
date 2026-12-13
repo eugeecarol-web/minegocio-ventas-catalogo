@@ -1,4 +1,4 @@
-v49<!doctype html>
+v 50 <!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -7234,19 +7234,21 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
 
             const updatedItems = [...stockOrder.items];
-            updatedItems[itemIndex] = {
-                ...updatedItems[itemIndex],
-                images,
-                image: images[0] || ''
-            };
+            const cleanItem = { ...updatedItems[itemIndex] };
+            cleanItem.images = Array.isArray(images) ? images : [];
+            cleanItem.image = images.length > 0 ? images[0] : '';
+            updatedItems[itemIndex] = cleanItem;
+
+            const localIdx = orders.findIndex(o => o.id === orderId);
+            if (localIdx >= 0) {
+                orders[localIdx] = normalizeOrderData({ ...orders[localIdx], items: updatedItems });
+            }
 
             if (db) {
                 await db.collection('orders').doc(orderId).update({ items: updatedItems });
-            } else {
-                const idx = orders.findIndex(o => o.id === orderId);
-                if (idx >= 0) orders[idx] = normalizeOrderData({ ...stockOrder, items: updatedItems });
-                renderOwnStock();
             }
+            renderOwnStock();
+            syncPublicHubStockSnapshot(stockOrder.campaign);
 
             const modalEl = document.getElementById('stockImagesModal');
             const bsModal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
