@@ -1,4 +1,4 @@
-v44
+v45
 <!doctype html>
 <html lang="es">
  <head>
@@ -1834,7 +1834,7 @@ v44
         <div class="row align-items-center g-2 pt-2 border-top" style="border-color: rgba(31,24,21,0.15) !important;">
          <div class="col-5 text-center" style="font-size: 9px; line-height: 1.25; font-weight: 600;">
           <div class="mb-1">ESCANEA EL QR Y ACCEDE A LAS REVISTAS INTERACTIVAS</div>
-          <img id="ticketQrImg" src="" alt="QR Revistas Interactivas" class="rounded border bg-white p-1" style="width: 68px; height: 68px; object-fit: contain;">
+          <img id="ticketQrImg" src="" alt="QR Revistas Interactivas" class="rounded border bg-white p-1" style="width: 82px; height: 82px; object-fit: contain;">
          </div>
          <div class="col-7 text-end pe-1">
           <div class="ticket-signature">Euge Carol</div>
@@ -6156,34 +6156,40 @@ Se revertirá de la campaña y se quitarán sus productos asociados, pero podrá
                 });
             });
 
-            const encodeStockBase64Url = (arr) => {
+            // Intentamos publicar enlaces y stock disponible en un documento público para mantener el QR corto y fácil de escanear
+            if (db && auth?.currentUser) {
                 try {
-                    const bytes = new TextEncoder().encode(JSON.stringify(arr));
-                    let bin = '';
-                    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-                    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-                } catch (_) {
-                    return '';
-                }
-            };
+                    db.collection('public_hub').doc('main').set({
+                        updatedAt: Date.now(),
+                        camp: String(o.campaign || ''),
+                        natura: String(campObj?.linkNatura || '').trim(),
+                        avon: String(campObj?.linkAvon || '').trim(),
+                        casa: String(campObj?.linkCasa || '').trim(),
+                        shop: 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol',
+                        wa: '5493815193109',
+                        stock: availableForSalePayload
+                    }, { merge: true }).catch(() => {});
+                } catch (_) {}
+            }
 
             const hubParams = new URLSearchParams();
             if (o.campaign) hubParams.set('camp', String(o.campaign));
-            if (campObj?.linkNatura) hubParams.set('natura', String(campObj.linkNatura).trim());
-            if (campObj?.linkAvon) hubParams.set('avon', String(campObj.linkAvon).trim());
-            if (campObj?.linkCasa) hubParams.set('casa', String(campObj.linkCasa).trim());
-            hubParams.set('shop', 'https://www.naturacosmeticos.com.ar/consultoria/mariaeugeniacarol');
-            hubParams.set('wa', '5493815193109');
-            const encodedStock = encodeStockBase64Url(availableForSalePayload);
-            if (encodedStock && encodedStock.length <= 1800) {
-                hubParams.set('stock', encodedStock);
+            if (campObj?.linkNatura && String(campObj.linkNatura).trim().length <= 180) {
+                hubParams.set('natura', String(campObj.linkNatura).trim());
+            }
+            if (campObj?.linkAvon && String(campObj.linkAvon).trim().length <= 180) {
+                hubParams.set('avon', String(campObj.linkAvon).trim());
+            }
+            if (campObj?.linkCasa && String(campObj.linkCasa).trim().length <= 180) {
+                hubParams.set('casa', String(campObj.linkCasa).trim());
             }
 
             const baseHref = String(window.location.href || '').split('#')[0].split('?')[0];
             const enlacesBaseUrl = baseHref.includes('/')
                 ? `${baseHref.slice(0, baseHref.lastIndexOf('/') + 1)}enlaces.html`
                 : 'enlaces.html';
-            const qrTargetUrl = `${enlacesBaseUrl}?${hubParams.toString()}`;
+            const qs = hubParams.toString();
+            const qrTargetUrl = qs ? `${enlacesBaseUrl}?${qs}` : enlacesBaseUrl;
             const qrEl = document.getElementById('ticketQrImg');
             if (qrEl) {
                 qrEl.crossOrigin = 'anonymous';
@@ -8658,3 +8664,5 @@ Devuelve únicamente el texto listo para copiar y enviar.`;
     </script>
  </body>
 </html>
+
+Mostrando index-v45.html.
