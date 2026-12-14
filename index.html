@@ -1,4 +1,5 @@
-v56<!doctype html>
+v55
+<!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -3260,6 +3261,20 @@ function showToastMessage(msg, type = 'success') {
                 showToastMessage('Firebase no se pudo inicializar en este navegador.', 'warning');
                 return;
             }
+
+            db.collection('public_hub').doc('main').get().then(hubDoc => {
+                if (hubDoc && hubDoc.exists) {
+                    const hd = hubDoc.data() || {};
+                    const savedLocalDisc = localStorage.getItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY);
+                    if ((savedLocalDisc === null || savedLocalDisc === '') && hd.discountPct !== undefined) {
+                        const remoteDisc = Math.max(0, Math.min(95, parseFloat(hd.discountPct) || 0));
+                        stockGeneralDiscountPct = remoteDisc;
+                        try { localStorage.setItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY, String(stockGeneralDiscountPct)); } catch (_) {}
+                        const inp = document.getElementById('stockGeneralDiscountInput');
+                        if (inp) inp.value = String(stockGeneralDiscountPct);
+                    }
+                }
+            }).catch(() => {});
 
             db.collection('campaigns').onSnapshot(snapshot => {
                 campaigns = [];
@@ -7114,6 +7129,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                 inp.value = String(stockGeneralDiscountPct);
             }
             renderOwnStock();
+            syncPublicHubStockSnapshot();
         }
 
         function openStockImagesModal(orderId, itemIndex) {
@@ -7221,7 +7237,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             orders.map(normalizeOrderData).forEach(ord => {
                 (ord.items || []).forEach(it => {
                     const qty = Math.max(0, parseInt(it?.qty ?? it?.quantity ?? 0, 10) || 0);
-                    if (!it?.isOwnStock || qty <= 0) return;
+                    if (!it?.isOwnStock || qty <= 0 || it?.isReadyForImmediateDelivery === false) return;
                     const brand = String(it?.brand || 'Natura');
                     const code = String(it?.code || '').trim();
                     const name = String(it?.name || '').trim();
