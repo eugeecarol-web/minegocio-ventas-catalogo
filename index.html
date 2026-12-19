@@ -1,4 +1,4 @@
-v55
+v56
 <!doctype html>
 <html lang="es">
  <head>
@@ -3520,9 +3520,12 @@ function showToastMessage(msg, type = 'success') {
                 let totalPaidByClients = 0;
                 let productsWholesaleCost = 0;
 
+                let pendingFromClients = 0;
                 campOrders.forEach(o => {
-                    totalSold += Number(o.total) || 0;
-                    totalPaidByClients += Number(o.paidAmount) || 0;
+                    const summary = getOrderPaymentSummary(o.total, o.paidAmount);
+                    totalSold += summary.total;
+                    totalPaidByClients += summary.paid;
+                    pendingFromClients += summary.saldo;
                     productsWholesaleCost += Number(o.campaignInvoiceCost ?? o.totalCost) || 0;
                 });
 
@@ -3530,8 +3533,7 @@ function showToastMessage(msg, type = 'success') {
                 const estimatedWholesaleCost = productsWholesaleCost + (hasCampaignItems ? shippingCost : 0);
 
                 const { list: consolidatedList, totalCampaignPoints } = getConsolidatedWebItemsForCampaign(c.name);
-
-                const pendingFromClients = Math.max(0, totalSold - totalPaidByClients);
+                pendingFromClients = Number(pendingFromClients.toFixed(2));
                 const companyReference = invoicePaid > 0 ? invoicePaid : estimatedWholesaleCost;
                 const netCampaignBalance = totalPaidByClients - companyReference;
 
