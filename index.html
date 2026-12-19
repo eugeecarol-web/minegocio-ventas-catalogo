@@ -1,4 +1,4 @@
-v56
+v57
 <!doctype html>
 <html lang="es">
  <head>
@@ -2302,7 +2302,16 @@ v56
             }
         }
 
-                function getOrderPaymentSummary(totalVal, paidVal) {
+                function isGiftDeliveryOrder(o) {
+            if (!o || typeof o !== 'object') return false;
+            return Boolean(
+                o.isGiftDelivery ||
+                String(o.lastPaymentMethod || '').trim() === 'Regalo ($0)' ||
+                String(o.paymentStatus || '').trim().toLowerCase() === 'regalo'
+            );
+        }
+
+        function getOrderPaymentSummary(totalVal, paidVal) {
             const totalCents = Math.round((Number(totalVal) || 0) * 100);
             const paidCents = Math.round((Number(paidVal) || 0) * 100);
             const saldoCents = Math.max(0, totalCents - paidCents);
@@ -3119,7 +3128,12 @@ function showToastMessage(msg, type = 'success') {
                 || rawClientNameLower === 'consumo personal'
                 || rawStatusLower === 'consumo personal'
                 || (calcItems.hasPersonalUse && !calcItems.hasClientItems && !calcItems.hasOwnStock);
-            const isNonBillableOrder = isPureOwnStock || isPurePersonalUse;
+            const isGiftOrder = Boolean(
+                o.isGiftDelivery ||
+                String(o.lastPaymentMethod || '').trim() === 'Regalo ($0)' ||
+                String(o.paymentStatus || '').trim().toLowerCase() === 'regalo'
+            );
+            const isNonBillableOrder = isPureOwnStock || isPurePersonalUse || isGiftOrder;
 
             const savedTotal = Number(o.total ?? o.totalClient ?? 0) || 0;
             const total = isNonBillableOrder ? 0 : (savedTotal > 0 ? savedTotal : calcItems.total);
@@ -3522,6 +3536,7 @@ function showToastMessage(msg, type = 'success') {
 
                 let pendingFromClients = 0;
                 campOrders.forEach(o => {
+                    if (isGiftDeliveryOrder(o)) return;
                     const summary = getOrderPaymentSummary(o.total, o.paidAmount);
                     totalSold += summary.total;
                     totalPaidByClients += summary.paid;
@@ -4493,7 +4508,7 @@ function showToastMessage(msg, type = 'success') {
             normOrders.forEach(o => {
                 const clientLower = String(o.clientName || '').trim().toLowerCase();
                 const statusLower = String(o.paymentStatus || '').trim().toLowerCase();
-                if (o.isPureOwnStock || o.isPurePersonalUse) return;
+                if (o.isPureOwnStock || o.isPurePersonalUse || isGiftDeliveryOrder(o)) return;
                 if (clientLower === 'consumo personal' || clientLower === 'stock propio') return;
                 if (statusLower === 'consumo personal' || statusLower === 'stock propio') return;
 
