@@ -1,4 +1,5 @@
-v59<!doctype html>
+v60
+<!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -1413,6 +1414,35 @@ v59<!doctype html>
      <div class="modal-footer bg-light">
       <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
       <button type="button" class="btn btn-success fw-bold" onclick="saveStockItemImages()"><i class="bi bi-check2-circle me-1"></i> Guardar Imágenes</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <!-- Modal para Actualizar Solo el Precio de Venta de un Producto en Stock (sin tocar el costo real) -->
+  <div class="modal fade" id="editStockPriceModal" tabindex="-1">
+   <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+     <div class="modal-header bg-dark text-white">
+      <h6 class="modal-title"><i class="bi bi-tag me-2 text-warning"></i>Actualizar Precio de Venta</h6>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+     </div>
+     <div class="modal-body p-3">
+      <input type="hidden" id="editStockPriceOrderId">
+      <input type="hidden" id="editStockPriceItemIndex">
+      <div class="p-2 bg-light rounded border mb-3 small">
+       <div class="text-muted">Producto:</div>
+       <div id="editStockPriceProductLabel" class="fw-bold">-</div>
+       <div class="text-secondary mt-1">Costo real (no se modifica): <strong id="editStockPriceCostLabel" class="text-danger">$0.00</strong></div>
+      </div>
+      <div class="mb-2">
+       <label for="editStockPriceInput" class="form-label fw-bold small">Nuevo precio de venta base ($ c/u)</label>
+       <input type="number" id="editStockPriceInput" class="form-control fw-bold" min="0" step="0.01" placeholder="Ej: 34100">
+       <div class="form-text">Actualiza solo el precio sugerido y el que se publica en <strong>enlaces.html</strong>. Los descuentos (General / Promo A / Promo B) se aplican sobre este nuevo precio.</div>
+      </div>
+     </div>
+     <div class="modal-footer bg-light py-2">
+      <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button type="button" class="btn btn-sm btn-success fw-bold" onclick="saveStockItemSalePrice()"><i class="bi bi-check2-circle me-1"></i> Guardar</button>
      </div>
     </div>
    </div>
@@ -7268,6 +7298,62 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             syncPublicHubStockSnapshot();
         }
 
+        function openEditStockPriceModal(orderId, itemIndex) {
+            const o = orders.find(ord => ord.id === orderId);
+            const it = o?.items?.[itemIndex];
+            if (!o || !it) return;
+            const unitCost = getStockItemUnitCost(o, it);
+            document.getElementById('editStockPriceOrderId').value = orderId;
+            document.getElementById('editStockPriceItemIndex').value = String(itemIndex);
+            document.getElementById('editStockPriceProductLabel').textContent = `[${it.brand || 'Natura'}] ${it.name || 'Producto'}`;
+            document.getElementById('editStockPriceCostLabel').textContent = `$${unitCost.toFixed(2)} c/u`;
+            const inp = document.getElementById('editStockPriceInput');
+            if (inp) inp.value = String(Number(it.price) || 0);
+            new bootstrap.Modal(document.getElementById('editStockPriceModal')).show();
+            setTimeout(() => inp?.focus(), 200);
+        }
+
+        async function saveStockItemSalePrice() {
+            const orderId = document.getElementById('editStockPriceOrderId').value;
+            const itemIndex = parseInt(document.getElementById('editStockPriceItemIndex').value, 10);
+            const newPrice = parseFloat(document.getElementById('editStockPriceInput').value);
+            if (!Number.isFinite(newPrice) || newPrice < 0) {
+                showToastMessage('Ingresá un precio de venta válido.', 'warning');
+                return;
+            }
+            const stockOrder = orders.find(o => o.id === orderId);
+            if (!stockOrder || !Array.isArray(stockOrder.items) || !stockOrder.items[itemIndex]) return;
+
+            const updatedItems = [...stockOrder.items];
+            const prevItem = updatedItems[itemIndex];
+            // Solo actualizamos el precio de venta base (price); el costo real (cost / unitCost) queda intacto
+            updatedItems[itemIndex] = {
+                ...prevItem,
+                price: Number(newPrice.toFixed(2))
+            };
+
+            const totals = recalculateOrderTotals(updatedItems);
+            const payload = {
+                items: updatedItems,
+                totalProfit: totals.totalProfit
+            };
+
+            if (db) {
+                await db.collection('orders').doc(orderId).update(payload);
+            } else {
+                const idx = orders.findIndex(o => o.id === orderId);
+                if (idx >= 0) orders[idx] = normalizeOrderData({ ...stockOrder, ...payload });
+                renderOwnStock();
+                renderModule5Dashboard();
+            }
+
+            syncPublicHubStockSnapshot();
+            const modalEl = document.getElementById('editStockPriceModal');
+            const bsModal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+            if (bsModal) bsModal.hide();
+            showToastMessage(`¡Precio de venta actualizado a $${newPrice.toFixed(2)}! El costo real no se modificó.`);
+        }
+
         function openStockImagesModal(orderId, itemIndex) {
             const o = orders.find(ord => ord.id === orderId);
             const it = o?.items?.[itemIndex];
@@ -7624,9 +7710,10 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                         : (rawCode && !/^KIT-/i.test(rawCode) ? `SKU: ${rawCode}` : 'S/C');
                     const giftBadge = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
                     const promoTagHtml = appliedTag ? ` <span class="badge bg-dark">${appliedTag}</span>` : '';
+                    const editPriceBtn = `<button type="button" class="btn btn-link btn-sm p-0 ms-1 text-secondary" onclick="openEditStockPriceModal('${entry.orderId}', ${entry.itemIndex})" title="Actualizar precio de venta sin cambiar el costo real" aria-label="Actualizar precio de venta"><i class="bi bi-pencil-square"></i></button>`;
                     const priceHtml = appliedDiscPct > 0
-                        ? `<div class="text-muted text-decoration-line-through small">$${baseSuggestedPrice.toFixed(2)}</div><div class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u <span class="badge bg-danger">-${appliedDiscPct}%</span>${promoTagHtml}</div>`
-                        : `<span class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</span>`;
+                        ? `<div class="text-muted text-decoration-line-through small">$${baseSuggestedPrice.toFixed(2)}</div><div class="d-inline-flex align-items-center gap-1 flex-wrap"><span class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</span> <span class="badge bg-danger">-${appliedDiscPct}%</span>${promoTagHtml}${editPriceBtn}</div>`
+                        : `<div class="d-inline-flex align-items-center gap-1"><span class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</span>${editPriceBtn}</div>`;
 
                     return `
                         <tr>
