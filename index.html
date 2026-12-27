@@ -1,5 +1,4 @@
-v57
-<!doctype html>
+v59<!doctype html>
 <html lang="es">
  <head>
   <meta charset="UTF-8">
@@ -1053,10 +1052,40 @@ v57
        <small class="text-muted">Tocá el título de cada bloque para desplegarlo y hacé clic en las columnas para ordenar.</small>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
-       <div class="d-inline-flex align-items-center gap-1 bg-white border rounded-3 px-2 py-1 shadow-sm" title="Descuento general modificable aplicado a todos los productos en stock">
-        <label for="stockGeneralDiscountInput" class="small fw-bold text-secondary mb-0 text-nowrap"><i class="bi bi-percent text-danger me-1"></i>Desc. Stock:</label>
-        <input type="number" id="stockGeneralDiscountInput" class="form-control form-control-sm border-0 p-0 fw-bold text-danger text-end" style="width: 48px; box-shadow: none;" value="0" min="0" max="95" step="1" oninput="updateStockGeneralDiscount(this.value)" onchange="updateStockGeneralDiscount(this.value)">
-        <span class="small fw-bold text-secondary">%</span>
+       <div class="d-flex flex-wrap align-items-stretch gap-2">
+        <div class="d-inline-flex align-items-center gap-1 bg-white border rounded-3 px-2 py-1 shadow-sm" title="Descuento general aplicado a productos sin columna especial tildada">
+         <label for="stockGeneralDiscountInput" class="small fw-bold text-secondary mb-0 text-nowrap"><i class="bi bi-percent text-danger me-1"></i>General:</label>
+         <input type="number" id="stockGeneralDiscountInput" class="form-control form-control-sm border-0 p-0 fw-bold text-danger text-end" style="width: 46px; box-shadow: none;" value="0" min="0" max="95" step="1" oninput="updateStockGeneralDiscount(this.value)" onchange="updateStockGeneralDiscount(this.value)">
+         <span class="small fw-bold text-secondary">%</span>
+        </div>
+        <div class="d-flex align-items-stretch gap-2 bg-white border rounded-3 px-2 py-1 shadow-sm">
+         <div class="d-flex flex-column justify-content-center border-end pe-2" style="min-width: 96px;">
+          <div class="d-flex align-items-center justify-content-between gap-1">
+           <label for="stockDiscountColAInput" class="small fw-bold text-primary mb-0">Promo A</label>
+           <div class="d-inline-flex align-items-center">
+            <input type="number" id="stockDiscountColAInput" class="form-control form-control-sm border-0 p-0 fw-bold text-primary text-end" style="width: 40px; box-shadow: none;" value="0" min="0" max="95" step="1" oninput="updateStockColumnDiscount('A', this.value)" onchange="updateStockColumnDiscount('A', this.value)">
+            <span class="small fw-bold text-primary">%</span>
+           </div>
+          </div>
+          <div class="form-check form-check-inline m-0 mt-1" style="font-size: 11px;">
+           <input class="form-check-input" type="checkbox" id="stockSelectAllColA" onchange="toggleAllStockDiscountCol('A', this.checked)" title="Tildar o destildar todos en Promo A">
+           <label class="form-check-label text-muted" for="stockSelectAllColA">Tildar todos</label>
+          </div>
+         </div>
+         <div class="d-flex flex-column justify-content-center" style="min-width: 96px;">
+          <div class="d-flex align-items-center justify-content-between gap-1">
+           <label for="stockDiscountColBInput" class="small fw-bold" style="color:#7B3A1D;">Promo B</label>
+           <div class="d-inline-flex align-items-center">
+            <input type="number" id="stockDiscountColBInput" class="form-control form-control-sm border-0 p-0 fw-bold text-end" style="width: 40px; color:#7B3A1D; box-shadow: none;" value="0" min="0" max="95" step="1" oninput="updateStockColumnDiscount('B', this.value)" onchange="updateStockColumnDiscount('B', this.value)">
+            <span class="small fw-bold" style="color:#7B3A1D;">%</span>
+           </div>
+          </div>
+          <div class="form-check form-check-inline m-0 mt-1" style="font-size: 11px;">
+           <input class="form-check-input" type="checkbox" id="stockSelectAllColB" onchange="toggleAllStockDiscountCol('B', this.checked)" title="Tildar o destildar todos en Promo B">
+           <label class="form-check-label text-muted" for="stockSelectAllColB">Tildar todos</label>
+          </div>
+         </div>
+        </div>
        </div>
        <button class="btn btn-outline-dark btn-sm fw-bold" onclick="openUnpackKitModal()"> <i class="bi bi-boxes me-1"></i> Desarmar Kit </button> <button class="btn btn-primary btn-sm fw-bold" onclick="goToQuickStockLoad()"> <i class="bi bi-plus-circle me-1"></i> Cargar a Stock </button>
       </div>
@@ -1080,6 +1109,8 @@ v57
            <th><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'name')">Producto ↕</button></th>
            <th><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'campaign')">Campaña ↕</button></th>
            <th class="text-center"><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'ready')">Entrega ↕</button></th>
+           <th class="text-center" style="width:74px;" title="Tildar productos con descuento Promo A">Promo A<br><span class="text-primary" id="theadStockDiscA">0%</span></th>
+           <th class="text-center" style="width:74px;" title="Tildar productos con descuento Promo B">Promo B<br><span style="color:#7B3A1D;" id="theadStockDiscB">0%</span></th>
            <th class="text-center"><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'qty')">Unid. ↕</button></th>
            <th><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'cost')">Pagado ↕</button></th>
            <th><button type="button" class="btn btn-link p-0 text-dark fw-bold text-decoration-none" onclick="sortStockTable('sale', 'price')">Sugerido ↕</button></th>
@@ -2403,8 +2434,7 @@ function showToastMessage(msg, type = 'success') {
         document.addEventListener('DOMContentLoaded', () => {
             const tierSelect = document.getElementById('globalRevellerTier');
             if (tierSelect) tierSelect.value = currentRevellerDiscount;
-            const stockDiscInp = document.getElementById('stockGeneralDiscountInput');
-            if (stockDiscInp) stockDiscInp.value = String(stockGeneralDiscountPct);
+            persistStockDiscountState();
             loadLocalCaches();
             rebuildAutocompleteLists();
             renderCampaigns();
@@ -7127,24 +7157,113 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
         }
 
         const LOCAL_STOCK_GENERAL_DISCOUNT_KEY = 'catalogo_stock_general_discount_v1';
-        let stockGeneralDiscountPct = Math.max(0, Math.min(95, parseFloat(localStorage.getItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY)) || 0));
+        const LOCAL_STOCK_DISCOUNT_A_KEY = 'catalogo_stock_discount_a_v1';
+        const LOCAL_STOCK_DISCOUNT_B_KEY = 'catalogo_stock_discount_b_v1';
+        const LOCAL_STOCK_ASSIGNMENTS_KEY = 'catalogo_stock_discount_assignments_v1';
 
-        function getDiscountedStockPrice(basePrice) {
+        let stockGeneralDiscountPct = Math.max(0, Math.min(95, parseFloat(localStorage.getItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY)) || 0));
+        let stockDiscountColAPct = Math.max(0, Math.min(95, parseFloat(localStorage.getItem(LOCAL_STOCK_DISCOUNT_A_KEY)) || 0));
+        let stockDiscountColBPct = Math.max(0, Math.min(95, parseFloat(localStorage.getItem(LOCAL_STOCK_DISCOUNT_B_KEY)) || 0));
+        let stockDiscountAssignments = {};
+        try {
+            const parsedAssign = JSON.parse(localStorage.getItem(LOCAL_STOCK_ASSIGNMENTS_KEY) || '{}');
+            if (parsedAssign && typeof parsedAssign === 'object') stockDiscountAssignments = parsedAssign;
+        } catch (_) {}
+
+        function getStockItemDiscountKey(brand, code, name) {
+            return `${String(brand || 'Natura').trim().toLowerCase()}|${String(code || '').trim().toLowerCase()}|${String(name || '').trim().toLowerCase()}`;
+        }
+
+        function getStockItemDiscountPct(item) {
+            const key = getStockItemDiscountKey(item?.brand, item?.code, item?.name);
+            const assignedCol = stockDiscountAssignments[key];
+            if (assignedCol === 'A') return stockDiscountColAPct;
+            if (assignedCol === 'B') return stockDiscountColBPct;
+            return stockGeneralDiscountPct;
+        }
+
+        function getStockItemDiscountTag(item) {
+            const key = getStockItemDiscountKey(item?.brand, item?.code, item?.name);
+            const assignedCol = stockDiscountAssignments[key];
+            if (assignedCol === 'A' && stockDiscountColAPct > 0) return 'Promo A';
+            if (assignedCol === 'B' && stockDiscountColBPct > 0) return 'Promo B';
+            return '';
+        }
+
+        function getDiscountedStockPrice(basePrice, customDiscountPct = null) {
             const p = Math.max(0, Number(basePrice) || 0);
-            const disc = Math.max(0, Math.min(95, Number(stockGeneralDiscountPct) || 0));
+            const rawDisc = customDiscountPct !== null ? Number(customDiscountPct) : Number(stockGeneralDiscountPct);
+            const disc = Math.max(0, Math.min(95, Number.isFinite(rawDisc) ? rawDisc : 0));
             return Number((p * (1 - (disc / 100))).toFixed(2));
+        }
+
+        function persistStockDiscountState() {
+            try {
+                localStorage.setItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY, String(stockGeneralDiscountPct));
+                localStorage.setItem(LOCAL_STOCK_DISCOUNT_A_KEY, String(stockDiscountColAPct));
+                localStorage.setItem(LOCAL_STOCK_DISCOUNT_B_KEY, String(stockDiscountColBPct));
+                localStorage.setItem(LOCAL_STOCK_ASSIGNMENTS_KEY, JSON.stringify(stockDiscountAssignments));
+            } catch (_) {}
+            const gInp = document.getElementById('stockGeneralDiscountInput');
+            if (gInp && String(gInp.value) !== String(stockGeneralDiscountPct)) gInp.value = String(stockGeneralDiscountPct);
+            const aInp = document.getElementById('stockDiscountColAInput');
+            if (aInp && String(aInp.value) !== String(stockDiscountColAPct)) aInp.value = String(stockDiscountColAPct);
+            const bInp = document.getElementById('stockDiscountColBInput');
+            if (bInp && String(bInp.value) !== String(stockDiscountColBPct)) bInp.value = String(stockDiscountColBPct);
+            const aTh = document.getElementById('theadStockDiscA');
+            if (aTh) aTh.textContent = `${stockDiscountColAPct}%`;
+            const bTh = document.getElementById('theadStockDiscB');
+            if (bTh) bTh.textContent = `${stockDiscountColBPct}%`;
         }
 
         function updateStockGeneralDiscount(val) {
             const parsed = parseFloat(val);
             stockGeneralDiscountPct = Number.isFinite(parsed) ? Math.max(0, Math.min(95, parsed)) : 0;
-            try {
-                localStorage.setItem(LOCAL_STOCK_GENERAL_DISCOUNT_KEY, String(stockGeneralDiscountPct));
-            } catch (_) {}
-            const inp = document.getElementById('stockGeneralDiscountInput');
-            if (inp && String(inp.value) !== String(stockGeneralDiscountPct)) {
-                inp.value = String(stockGeneralDiscountPct);
+            persistStockDiscountState();
+            renderOwnStock();
+            syncPublicHubStockSnapshot();
+        }
+
+        function updateStockColumnDiscount(col, val) {
+            const parsed = parseFloat(val);
+            const clean = Number.isFinite(parsed) ? Math.max(0, Math.min(95, parsed)) : 0;
+            if (col === 'A') stockDiscountColAPct = clean;
+            else if (col === 'B') stockDiscountColBPct = clean;
+            persistStockDiscountState();
+            renderOwnStock();
+            syncPublicHubStockSnapshot();
+        }
+
+        function toggleStockItemDiscountCol(key, col, checked) {
+            if (!key) return;
+            if (checked) {
+                stockDiscountAssignments[key] = col;
+            } else if (stockDiscountAssignments[key] === col) {
+                delete stockDiscountAssignments[key];
             }
+            persistStockDiscountState();
+            renderOwnStock();
+            syncPublicHubStockSnapshot();
+        }
+
+        function toggleAllStockDiscountCol(col, checked) {
+            const keys = new Set();
+            orders.map(normalizeOrderData).forEach(o => {
+                (o.items || []).forEach(it => {
+                    const qty = Math.max(0, parseInt(it?.qty, 10) || 0);
+                    if (it?.isOwnStock && !it?.isCampaignSample && qty > 0) {
+                        keys.add(getStockItemDiscountKey(it.brand, it.code, it.name));
+                    }
+                });
+            });
+            keys.forEach(k => {
+                if (checked) {
+                    stockDiscountAssignments[k] = col;
+                } else if (stockDiscountAssignments[k] === col) {
+                    delete stockDiscountAssignments[k];
+                }
+            });
+            persistStockDiscountState();
             renderOwnStock();
             syncPublicHubStockSnapshot();
         }
@@ -7259,7 +7378,8 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                     const code = String(it?.code || '').trim();
                     const name = String(it?.name || '').trim();
                     const origPrice = Number(it?.price) || 0;
-                    const price = getDiscountedStockPrice(origPrice);
+                    const itemDiscPct = getStockItemDiscountPct(it);
+                    const price = getDiscountedStockPrice(origPrice, itemDiscPct);
                     const rawImgs = Array.isArray(it?.images) ? it.images : (it?.image ? [it.image] : []);
                     const imgs = Array.from(new Set(rawImgs.map(u => String(u || '').trim()).filter(Boolean))).slice(0, 6);
                     const aggKey = `${brand.toLowerCase()}|${code.toLowerCase()}|${name.toLowerCase()}`;
@@ -7280,7 +7400,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                             qty,
                             price,
                             originalPrice: origPrice,
-                            discountPct: stockGeneralDiscountPct,
+                            discountPct: itemDiscPct,
                             images: imgs
                         });
                     }
@@ -7480,7 +7600,7 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
             });
 
             if (sortedStockEntries.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No tenés productos disponibles para vender en Stock Propio todavía.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No tenés productos disponibles para vender en Stock Propio todavía.</td></tr>`;
             } else {
                 tbody.innerHTML = sortedStockEntries.map(entry => {
                     const it = entry.item;
@@ -7491,7 +7611,11 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                     const resolvedCostTotal = isGiftItem ? 0 : ((Number(it.cost) || 0) || (isFromKit ? getKitComponentAssignedCost(orders.find(ord => ord.id === entry.orderId) || {}, it) : 0));
                     const unitCost = isGiftItem ? 0 : (resolvedCostTotal / qty);
                     const baseSuggestedPrice = Number(it.price) || 0;
-                    const suggestedPrice = getDiscountedStockPrice(baseSuggestedPrice);
+                    const itemKey = getStockItemDiscountKey(it.brand, it.code, it.name);
+                    const assignedCol = stockDiscountAssignments[itemKey] || '';
+                    const appliedDiscPct = getStockItemDiscountPct(it);
+                    const appliedTag = getStockItemDiscountTag(it);
+                    const suggestedPrice = getDiscountedStockPrice(baseSuggestedPrice, appliedDiscPct);
                     const imgsList = Array.isArray(it.images) ? it.images : (it.image ? [it.image] : []);
                     const brandBadge = it.brand === 'Natura' ? 'badge-natura' : (it.brand === 'Avon' ? 'badge-avon' : 'badge-casa');
                     const rawCode = String(it.code || '').trim();
@@ -7499,8 +7623,9 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                         ? `Kit ${it.fromKitCode}`
                         : (rawCode && !/^KIT-/i.test(rawCode) ? `SKU: ${rawCode}` : 'S/C');
                     const giftBadge = isGiftItem ? ` <span class="badge bg-warning text-dark ms-1">🏆 Premio</span>` : '';
-                    const priceHtml = stockGeneralDiscountPct > 0
-                        ? `<div class="text-muted text-decoration-line-through small">$${baseSuggestedPrice.toFixed(2)}</div><div class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u <span class="badge bg-danger">-${stockGeneralDiscountPct}%</span></div>`
+                    const promoTagHtml = appliedTag ? ` <span class="badge bg-dark">${appliedTag}</span>` : '';
+                    const priceHtml = appliedDiscPct > 0
+                        ? `<div class="text-muted text-decoration-line-through small">$${baseSuggestedPrice.toFixed(2)}</div><div class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u <span class="badge bg-danger">-${appliedDiscPct}%</span>${promoTagHtml}</div>`
                         : `<span class="text-success fw-bold">$${suggestedPrice.toFixed(2)} c/u</span>`;
 
                     return `
@@ -7517,19 +7642,25 @@ Cuando puedas realizar el pago (en efectivo o transferencia), avisame por acá. 
                                     <span class="badge ${isReady ? 'bg-success' : 'bg-warning text-dark'}">${isReady ? 'Listo' : 'No llegó'}</span>
                                 </div>
                             </td>
+                            <td class="text-center">
+                                <input class="form-check-input m-0" type="checkbox" ${assignedCol === 'A' ? 'checked' : ''} onchange="toggleStockItemDiscountCol('${escapeHtml(itemKey).replace(/'/g, "\'")}', 'A', this.checked)" title="Aplicar Promo A (${stockDiscountColAPct}%)">
+                            </td>
+                            <td class="text-center">
+                                <input class="form-check-input m-0" type="checkbox" ${assignedCol === 'B' ? 'checked' : ''} onchange="toggleStockItemDiscountCol('${escapeHtml(itemKey).replace(/'/g, "\'")}', 'B', this.checked)" title="Aplicar Promo B (${stockDiscountColBPct}%)">
+                            </td>
                             <td class="text-center"><span class="badge bg-dark fs-6">${qty}</span></td>
                             <td class="${isGiftItem ? 'text-success' : 'text-danger'} fw-semibold">$${unitCost.toFixed(2)} c/u${isFromKit ? ' <span class="badge bg-light text-secondary border">Kit</span>' : ''}</td>
                             <td>${priceHtml}</td>
                             <td class="text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
-                                    <button class="btn btn-sm btn-success fw-bold" onclick="openSellStockModal('${entry.orderId}', ${entry.itemIndex})">
-                                        <i class="bi bi-bag-check me-1"></i> Vender
+                                    <button class="btn btn-sm btn-success btn-icon-action" onclick="openSellStockModal('${entry.orderId}', ${entry.itemIndex})" title="Vender producto" aria-label="Vender producto">
+                                        <i class="bi bi-bag-check"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-outline-warning text-dark fw-semibold" onclick="openGiftStockModal('${entry.orderId}', ${entry.itemIndex})" title="Entregar como regalo ($0 a cobrar)">
-                                        <i class="bi bi-gift me-1"></i> Regalar
+                                    <button class="btn btn-sm btn-outline-warning text-dark btn-icon-action" onclick="openGiftStockModal('${entry.orderId}', ${entry.itemIndex})" title="Entregar como regalo ($0 a cobrar)" aria-label="Entregar como regalo">
+                                        <i class="bi bi-gift"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-outline-success fw-semibold" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal">
-                                        <i class="bi bi-person-heart me-1"></i> Consumo
+                                    <button class="btn btn-sm btn-outline-success btn-icon-action" onclick="moveStockItemToPersonalUse('${entry.orderId}', ${entry.itemIndex})" title="Pasar a Consumo Personal" aria-label="Pasar a Consumo Personal">
+                                        <i class="bi bi-person-heart"></i>
                                     </button>
                                     <button class="btn btn-sm btn-outline-dark btn-icon-action" onclick="openStockImagesModal('${entry.orderId}', ${entry.itemIndex})" title="Imágenes del producto">
                                         <i class="bi bi-images"></i>
